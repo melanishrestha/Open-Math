@@ -2,7 +2,7 @@ name: Lean
 
 on:
   pull_request:
-    paths: ['lean/**', '.github/workflows/lean.yml']
+    paths: ['lean/**', 'integrations/mission-proofs/**', 'scripts/verify_lean.sh', '.github/workflows/lean.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,5 +27,8 @@ jobs:
           lake-package-directory: lean
           auto-config: 'false'
           build: 'false'
-          test: 'true'
+          test: 'false'
+          lint: 'false'
+          use-github-cache: 'false'
           use-mathlib-cache: 'false'
+      - run: scripts/verify_lean.sh
