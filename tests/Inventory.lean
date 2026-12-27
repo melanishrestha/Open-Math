@@ -33,9 +33,22 @@ import Slots
 import Third
 import RefinedUpper
 import RefinedLower
+import Bessel
+import ResidueMoment
+import PairMoment
+import CliqueProjection
+import WeightedClique
+import ReverseFourier
+import ReverseWeight
+import WalkBound
+import WalkLower
+import ThreeWalk
 import Deletion
 import LowLabel
 import Clipping
+import Spectrum
+import Restriction
+import Common
 import Lean.Util.CollectAxioms
 
 open Lean

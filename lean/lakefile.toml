@@ -1,6 +1,6 @@
 name = "erdos11"
 version = "0.1.0"
-defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Entropy", "Flex", "Support", "WordCover", "Fiber", "Patterns", "Joint", "Run", "Kernel", "Exact", "Roots", "Proth", "Blocks", "Late", "JointLate", "Transfer", "HighBits", "ZeroRoots", "Cost", "Thousand", "Density", "Natural", "Diagonal", "Slots", "Third", "RefinedUpper", "RefinedLower", "Deletion", "LowLabel", "Clipping"]
+defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Entropy", "Flex", "Support", "WordCover", "Fiber", "Patterns", "Joint", "Run", "Kernel", "Exact", "Roots", "Proth", "Blocks", "Late", "JointLate", "Transfer", "HighBits", "ZeroRoots", "Cost", "Thousand", "Density", "Natural", "Diagonal", "Slots", "Third", "RefinedUpper", "RefinedLower", "Bessel", "ResidueMoment", "PairMoment", "CliqueProjection", "WeightedClique", "ReverseFourier", "ReverseWeight", "WalkBound", "WalkLower", "ThreeWalk", "Deletion", "LowLabel", "Clipping", "Spectrum", "Restriction", "Common"]
 
 [[require]]
 name = "mathlib"
@@ -113,6 +113,36 @@ name = "RefinedUpper"
 name = "RefinedLower"
 
 [[lean_lib]]
+name = "Bessel"
+
+[[lean_lib]]
+name = "ResidueMoment"
+
+[[lean_lib]]
+name = "PairMoment"
+
+[[lean_lib]]
+name = "CliqueProjection"
+
+[[lean_lib]]
+name = "WeightedClique"
+
+[[lean_lib]]
+name = "ReverseFourier"
+
+[[lean_lib]]
+name = "ReverseWeight"
+
+[[lean_lib]]
+name = "WalkBound"
+
+[[lean_lib]]
+name = "WalkLower"
+
+[[lean_lib]]
+name = "ThreeWalk"
+
+[[lean_lib]]
 name = "Deletion"
 
 [[lean_lib]]
@@ -120,3 +150,12 @@ name = "LowLabel"
 
 [[lean_lib]]
 name = "Clipping"
+
+[[lean_lib]]
+name = "Spectrum"
+
+[[lean_lib]]
+name = "Restriction"
+
+[[lean_lib]]
+name = "Common"
