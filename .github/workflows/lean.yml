@@ -1,0 +1,38 @@
+name: Lean verification
+
+on:
+  pull_request:
+    paths:
+      - 'lean/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - '.github/workflows/lean.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      LEAN_NUM_THREADS: '2'
+      E11_LEAN_JOBS: '2'
+      MATHLIB_NO_CACHE_ON_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the declaration and axiom audit
+        run: python3 -m unittest discover -s scripts
+      - name: Install Elan
+        run: |
+          curl --retry 3 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+      - name: Build, elaborate, replay and audit
+        run: scripts/verify_lean.sh
