@@ -19,7 +19,9 @@ public import PrimeIncidence
 public import PrimeJets
 public import PrimePlane
 public import PrimeSurface
+public import Sift
 public import SmallOrders
 public import SquareWindows
 public import Stepanov
+public import WitnessCost
 public import Witnesses

@@ -4,6 +4,6 @@
 | --- | --- | --- |
 | [Squarefree shifts](../results/squarefree-shifts/) | Complete | [Failure density and periodic obstruction criteria](../lean/Patterns.lean). |
 | [Ordered local lemma](../results/ordered-local-lemma/) | Complete | [Success bound, assignment, coordinate budgets and split scores](../lean/Events.lean). |
-| [Erdős Problem 11](../results/erdos-11/) | Partial | [Covering reductions](../lean/Erdos11.lean), [necessary order bounds](../lean/Orders.lean), [progression bounds](../lean/Diagonals.lean), [square divisors](../lean/PowerSquares.lean) and [incidences modulo prime squares](../lean/PrimeIncidence.lean). No proof of eventual representation. |
+| [Erdős Problem 11](../results/erdos-11/) | Partial | [Covering reductions](../lean/Erdos11.lean), [necessary order bounds](../lean/Orders.lean), [progression bounds](../lean/Diagonals.lean), [square divisors](../lean/PowerSquares.lean), [incidences modulo prime squares](../lean/PrimeIncidence.lean) and [distinct prime-square witnesses](../lean/WitnessCost.lean). No proof of eventual representation. |
 
 [Shared package](formalization.md) · [Written results](lean-status-written.md) · [Checks](verification.md)

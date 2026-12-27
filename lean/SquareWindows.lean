@@ -563,7 +563,7 @@ private theorem large_prime_product {P : Finset ℕ} {n : ℕ}
         (ih (fun q h => hp q (mem_insert_of_mem h)))
   exact (Nat.le_of_dvd (Nat.centralBinom_pos n) hd).trans (Nat.centralBinom_le_four_pow n)
 
-private theorem dyadic_product (m : ℕ) (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime ∧ p ≤ 2^m) :
+theorem dyadic_product (m : ℕ) (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime ∧ p ≤ 2^m) :
     (∏ p ∈ P, p) ≤ 4^(2^m) := by
   induction m generalizing P with
   | zero =>
@@ -1200,6 +1200,7 @@ theorem one_global_failure_cutoff {n L k : ℕ} (hn : Odd n) (hL : 2^L ≤ n)
 #print axioms Erdos11.one_failure_cutoff
 #print axioms Erdos11.pairIndices_card
 #print axioms Erdos11.two_failure_cutoff
+#print axioms Erdos11.dyadic_product
 #print axioms Erdos11.dyadic_square_cost
 #print axioms Erdos11.one_failure_log_cutoff
 #print axioms Erdos11.two_failure_log_cutoff

@@ -8,6 +8,8 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 | --- | --- |
 | Zero density of odd failures is equivalent to the absence of a finite cover. | [Patterns](../../lean/Patterns.lean#L706) |
 | A two-power cover requires at least 1,658 distinct Wieferich primes. | [Eight diagonals](../../lean/Diagonals.lean#L438) |
+| For a sufficiently large odd two-power failure $n$, put $T=\lfloor\log_2 n\rfloor$. Either at least 45 Wieferich primes above 100,000 or at least $T^{4/3}/49$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i-2^j$. | [Witnesses](../../lean/WitnessCost.lean#L505) |
+| A uniform positive gap for finite exponent classes exists iff for some $d>0$ and arbitrarily large $L$ there is an interval of length $L$ starting at or above $2^L$ where each odd $n$ has at least $dL$ exponents from 1 to $L$ surviving the sieve through order $L$. | [Exact quantifiers](../../lean/Sift.lean#L234) |
 | An infinite progression of two-power failures with odd first term and positive step has step greater than $10^{16573}$. | [Progressions](../../lean/Diagonals.lean#L444) |
 | For each $K>0$ there is a threshold $T$. In any two-power cover the Wieferich primes other than 1093 and 3511 include one of order below $T$ or more than $K\lfloor t^{1/3}\rfloor/(1+4\log t)$ of the same order $t\ge T$. | [Repeated orders](../../lean/OrderFront.lean#L1796) |
 | Modulo $p^2$, $m$ points and $n$ lines $y=ax+b$ have at most $m+n+10(mn)^{2/3}$ incidences if the points and the parameter pairs each project injectively modulo $p$. | [Incidences](../../lean/PrimeIncidence.lean#L510) |
@@ -16,7 +18,7 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 | For odds from 3 to 16,777,217 the sharp uniform exponent bound is six, or seven with positive exponents. | [Sieve](../../lean/Certificates.lean#L1505) |
 | Every odd number from 7 to 33,554,433 admits two distinct positive exponents. | [Two powers](../../lean/Certificates.lean#L1553) |
 | An explicit odd integer has least successful exponent 1024. | [Certificates](../../lean/Certificates.lean#L353) |
-| Eventual one-power representation implies infinitely many non-Wieferich primes. | [Orders](../../lean/Orders.lean#L2155) |
+| Eventual one-power representation implies infinitely many non-Wieferich primes. | [Orders](../../lean/Orders.lean#L2160) |
 | Lower bounds on the step of a progression of one-power failures. | [Covers](../../lean/Covers.lean) |
 
 The incidence argument adapts [Lewko’s polynomial method](https://arxiv.org/abs/2609.27023v3). [Prime-field estimates](../../lean/Stepanov.lean#L710) and [lifts](../../lean/LiftSlope.lean#L794) bound hits when the exponents repeat modulo the order at $p$.
