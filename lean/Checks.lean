@@ -19,9 +19,11 @@ import Pairs
 import Patterns
 import PowerSquares
 import PrimeIncidence
+import Sift
 import SmallOrders
 import SquareWindows
 import Stepanov
+import WitnessCost
 import Witnesses
 
 namespace Checks.Clip
@@ -4607,3 +4609,385 @@ theorem testZ31 {r : ℕ} (hr : ¬ 31 ∣ r) :
   omega
 
 end Checks.Lifts
+
+namespace Checks.Witnesses
+open Finset Filter Erdos11
+
+theorem windows_exact {L B : ℕ} {d : ℚ} (N : ℕ) :
+    WindowGap d L B ↔ ∀ n ≥ N, Odd n → (L:ℚ)*d ≤ (sift n 0 L B).card := by
+  refine ⟨fun h n _ _ => h.sift_count n 0, ?_⟩
+  intro h P hp hb c S hs
+  obtain ⟨n,hn,ho,hc⟩ := odd_crt_interval hp (fun p => 2^(c p+1)) N
+  refine (h n (mem_Ico.mp hn).1 ho).trans (Nat.cast_le.mpr (card_le_card ?_))
+  intro i hi
+  obtain ⟨hi,he⟩ := mem_sift.mp hi
+  rcases hs i hi with h | ⟨p,ph,hm⟩
+  · exact h
+  apply False.elim (he p (hp p ph).1 (hp p ph).2 (hb p ph) ?_)
+  rw [add_zero]
+  exact ((pow_two_modEq_iff (hp p ph).1 (hp p ph).2 _ _).mpr
+    (hm.add_right 1)).trans (hc p ph).symm
+
+theorem gap_exact {d : ℚ} (hd : 0 < d) :
+    UniformGap d ↔ ∀ ε : ℚ, 0 < ε → ∃ᶠ L : ℕ in atTop, ∃ N : ℕ,
+      ∀ n ∈ Ico N (N+L), Odd n → L*(d-ε) ≤ ((sift n 0 L L).card : ℚ) := by
+  constructor
+  · intro h ε he
+    apply Eventually.frequently
+    filter_upwards [h.windows hd he 1] with L hw
+    rw [one_mul] at hw
+    exact ⟨2^L, fun n _ _ => hw.sift_count n 0⟩
+  intro h P hp c
+  by_contra! hlt
+  have := uniformGap_of_sift (h ((d-gap P c)/2) (by linarith)) P hp c
+  linarith
+
+theorem low_pairs_disjoint (n L b B : ℕ) :
+    Disjoint (siftPairs n L B) (activeWieferichPairs n L b B) := by
+  apply disjoint_left.mpr
+  intro z hz hw
+  obtain ⟨_,_,p,⟨hp,ho,_⟩,ht,he⟩ := mem_lowWieferichPairs.mp (mem_regularPairs.mp hw).1
+  exact (mem_sift.mp (mem_filter.mp hz).2).2 p hp ho ht he
+
+theorem regular_shift {n L b : ℕ} {S : Finset (ℕ × ℕ)} {z : ℕ × ℕ}
+    (hz : z ∈ regularPairs n L b S) : pairShift z < n := by
+  have := (mem_regularPairs.mp hz).2 1 (by simp)
+  omega
+
+theorem truncated_endpoint :
+    (1,1) ∈ siftPairs 5 2 0 ∧ (1,1) ∉ regularPairs 5 2 0 (siftPairs 5 2 0) := by
+  constructor
+  · refine mem_filter.mpr ⟨by decide, mem_sift.mpr ⟨by decide,?_⟩⟩
+    intro p hp ho ht
+    exact False.elim ((squareOrder_pos hp ho).not_ge ht)
+  intro h
+  exact (by decide : ¬ pairShift (1,1) < 5) (regular_shift h)
+
+theorem label_readback {n m b B u v : ℕ} {P : Finset ℕ}
+    (hw : PairWitnesses n m b B u v P) :
+    ∃ X : Finset ℕ, X.card = P.card ∧
+      ∀ x ∈ X, x < n ∧ (∃ i ∈ Icc 1 (m^3), ∃ j ∈ Icc 1 (m^3), x = 2^i + 2^j) ∧
+        (∀ q : ℕ, q.Prime → Odd q → orderOf (2 : ZMod (q^2)) ≤ B → ¬ q^2 ∣ n-x) ∧
+        (∀ t : ℕ, t^2 ∣ n-x → m^6*2^b*t^2 < n-x) ∧
+        ∃ p ∈ P, p.Prime ∧ Odd p ∧ ¬ p ∣ n ∧ 8*m^3 < p ∧ u*m^4 < p ∧
+          v*m^2 < orderOf (2 : ZMod p) ∧ B < orderOf (2 : ZMod (p^2)) ∧ p^2 ∣ n-x := by
+  obtain ⟨⟨hp,z,hz,h⟩,hg⟩ := hw
+  refine ⟨P.image (fun p => pairShift (z p)), card_image_of_injOn hz, ?_⟩
+  intro x hx
+  obtain ⟨p,ph,rfl⟩ := mem_image.mp hx
+  obtain ⟨ht,hm,hd,he⟩ := h p ph
+  obtain ⟨hi,hj⟩ := mem_product.mp (mem_filter.mp hm).1
+  obtain ⟨hn,hs,hu,hv⟩ := hg p ph
+  have hpos := he 1 (by simp)
+  refine ⟨by omega, ⟨_,mem_Icc.mpr ⟨Nat.succ_pos _,mem_range.mp hi⟩,
+    _,mem_Icc.mpr ⟨Nat.succ_pos _,mem_range.mp hj⟩,rfl⟩, ?_, ?_,
+    ⟨p,ph,(hp p ph).1,(hp p ph).2,hn,hs,hu,hv,ht,hd⟩⟩
+  · intro q hq ho hdv hdiv
+    exact (mem_sift.mp (mem_filter.mp hm).2).2 q hq ho hdv
+      ((Nat.modEq_iff_dvd' (by omega : pairShift (z p) ≤ n)).mpr hdiv)
+  rw [show m^6 = (m^3)^2 by ring]
+  exact he
+
+theorem single_readback {n L b B : ℕ} {P : Finset ℕ}
+    (h : SingleBlockers n L b B P) :
+    ∃ I ⊆ Icc 1 L, I.card = P.card ∧ ∀ i ∈ I, 2^i < n ∧
+      (∀ q : ℕ, q.Prime → Odd q → squareOrder q ≤ B → ¬ q^2 ∣ n-2^i) ∧
+      (∃ p ∈ P, p.Prime ∧ Odd p ∧ B < squareOrder p ∧ ¬p ∣ n ∧ p^2 ∣ n-2^i) ∧
+      ∀ d : ℕ, d^2 ∣ n-2^i → L*2^b*d^2 < n-2^i := by
+  obtain ⟨hp,z,hz,hw⟩ := h
+  refine ⟨P.image (fun p => z p+1), ?_, card_image_of_injOn ?_, ?_⟩
+  · intro i hi
+    obtain ⟨p,ph,rfl⟩ := mem_image.mp hi
+    exact mem_Icc.mpr ⟨Nat.succ_pos _,(mem_sift.mp (hw p ph).2.2.1).1⟩
+  · intro p ph q qh he
+    exact hz ph qh (Nat.succ.inj he)
+  intro i hi
+  obtain ⟨p,ph,rfl⟩ := mem_image.mp hi
+  obtain ⟨ht,hn,hs,hd,hc⟩ := hw p ph
+  have := hc 1 (by simp)
+  refine ⟨by omega, ?_, ⟨p,ph,(hp p ph).1,(hp p ph).2,ht,hn,hd⟩,hc⟩
+  intro q hq ho hb hdiv
+  apply (mem_sift.mp hs).2 q hq ho hb
+  rw [add_zero]
+  exact (Nat.modEq_iff_dvd' (by omega : 2^(z p+1) ≤ n)).mpr hdiv
+
+theorem swap_exclusion {P : Finset ℕ} {n L b B : ℕ}
+    (hw : PairBlockers n L b B P) :
+    ∃ z : ℕ → ℕ × ℕ, (∀ p ∈ P, p^2 ∣ n-pairShift (z p)) ∧
+      ∀ p ∈ P, ∀ q ∈ P, z p = (z q).swap → p = q := by
+  obtain ⟨_,z,hz,h⟩ := hw
+  refine ⟨z, fun p ph => (h p ph).2.2.1, ?_⟩
+  intro p ph q qh he
+  apply hz ph qh
+  simp [he, pairShift, add_comm]
+
+theorem half_target {n p L : ℕ} (ho : Odd n) (hp : Odd p) (z : ℕ × ℕ) :
+    z ∈ pairHits L p (pairTarget n p) ↔ z.1 < L ∧ z.2 < L ∧ pairShift z ≡ n [MOD p^2] := by
+  rw [pairHits,mem_filter,mem_product,mem_range,mem_range,and_assoc]
+  refine and_congr_right fun _ => and_congr_right fun _ => ?_
+  have h (a : ℕ) : a ≡ pairTarget n p [MOD p^2] ↔ 2*a ≡ n [MOD p^2] := by
+    constructor
+    · intro he
+      have h := he.mul_left 2
+      rw [pairTarget,Nat.mul_div_cancel' (ho.add_odd hp.pow).two_dvd] at h
+      exact Nat.modEq_add_modulus_iff.mp h
+    intro he
+    apply Nat.ModEq.cancel_left_of_coprime hp.pow.coprime_two_right
+    rw [pairTarget,Nat.mul_div_cancel' (ho.add_odd hp.pow).two_dvd]
+    exact Nat.modEq_add_modulus_iff.mpr he
+  rw [h,mul_add,← pow_succ',← pow_succ']
+  rfl
+
+private theorem six : squareOrder 3 = 6 := by
+  apply le_antisymm (Nat.le_of_dvd (by decide) (squareOrder_dvd Nat.prime_three (by decide)))
+  by_contra! h
+  have hl : ∀ i : Fin 6, i.val = 0 ∨ ¬ 9 ∣ 2^i.val-1 := by decide +kernel
+  exact (hl ⟨_,h⟩).elim (squareOrder_pos Nat.prime_three (by decide)).ne'
+    (fun e => e ((order_dvd_mersenne (3^2) _).mp (dvd_refl _)))
+
+theorem short_tight :
+    ((hitClass 3 3 0).card : ℚ) = 2*3*(1 / squareOrder 3) ∧
+    (1:ℚ) > 2*2*(1 / squareOrder 3) ∧ (hitClass 2 3 0).card = 1 := by
+  unfold hitClass
+  rw [six]
+  decide +kernel
+
+theorem incomplete_unrelated (P S : Finset ℕ) (c : ℕ → ℕ)
+    (h : ∀ i < 13, i ∈ S ∨ ∃ p ∈ P, i ≡ c p [MOD squareOrder p]) :
+    10 ≤ S.card + ∑ p ∈ P \ {3}, (hitClass 13 p (c p)).card := by
+  have hp : OddPrimes {3} := by simp [OddPrimes]; decide
+  have hl := count_lift_range hp c h
+  have hD : coverPeriod {3} = 6 := by simpa [coverPeriod, squareOrder] using six
+  have hh : (hitClass 6 3 (c 3)).card ≤ 1 := by
+    have h := hitClass_bound (L:=6) (squareOrder_pos Nat.prime_three (by decide)) (c 3) (by rw [six])
+    rw [six] at h
+    norm_num at h
+    exact h
+  rw [missed, hD, singleton_biUnion] at hl
+  have hx := card_le_card_sdiff_add_card (s := range 6) (t := hitClass 6 3 (c 3))
+  rw [card_range] at hx
+  omega
+
+private theorem no_low {p : ℕ} (hp : p.Prime) (ho : Odd p) (ht : squareOrder p ≤ 4) : False := by
+  have ht' := squareOrder_pos hp ho
+  have h1 := Nat.one_lt_pow ht'.ne' (by decide : 1 < (2:ℕ))
+  have h2 := Nat.le_of_dvd (Nat.sub_pos_of_lt h1)
+    ((order_dvd_mersenne (p^2) _).mp (dvd_refl (squareOrder p)))
+  have h3 := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) ht
+  have h4 : p^2 ≤ 15 := by omega
+  have h5 : p < 4 := by nlinarith
+  have hp' : p = 3 := by have := hp.one_lt; have := Nat.odd_iff.mp ho; omega
+  rw [hp',six] at ht
+  omega
+
+theorem divisor_blocker :
+    PairBlockers 1685 (2^3) 0 8 {5} ∧ 5 ∣ (1685:ℕ) ∧ 5 ∣ pairTarget 1685 5 ∧
+      ¬PairWitnesses 1685 2 0 8 0 0 {5} := by
+  have ht : 8 < squareOrder 5 := by
+    by_contra! h
+    have aux : ∀ i : Fin 9, i.val = 0 ∨ ¬ 25 ∣ 2^i.val-1 := by decide +kernel
+    exact (aux ⟨_,Nat.lt_succ_of_le h⟩).elim (squareOrder_pos (p:=5) (by decide) (by decide)).ne'
+      (fun e => e ((order_dvd_mersenne (5^2) _).mp (dvd_refl _)))
+  have aux (d : ℕ) (hd : d^2 ∣ 1675) : d = 1 ∨ d = 5 := by
+    have hle := Nat.le_of_dvd (by decide : 0 < 1675) hd
+    have h0 : d < 41 := by nlinarith
+    have hh : ∀ i : Fin 41, i.val^2 ∣ 1675 → i.val = 1 ∨ i.val = 5 := by decide +kernel
+    exact hh ⟨d,h0⟩ hd
+  refine ⟨⟨?_,fun _ => (0,2),?_,?_⟩,by decide,by decide,?_⟩
+  · intro p ph
+    rw [mem_singleton.mp ph]
+    decide
+  · intro p ph q qh _
+    exact (mem_singleton.mp ph).trans (mem_singleton.mp qh).symm
+  · intro p ph
+    rw [mem_singleton.mp ph]
+    refine ⟨ht,mem_filter.mpr ⟨by decide,mem_sift.mpr ⟨by decide,?_⟩⟩,by decide,?_⟩
+    · intro q hq _ hb he
+      have hd := (Nat.modEq_iff_dvd' (by decide : 2^(0+1) + 2^(2+1) ≤ 1685)).mp he
+      rcases aux q hd with h|rfl
+      · exact hq.ne_one h
+      exact ht.not_ge hb
+    intro d hd
+    rcases aux d hd with rfl|rfl <;> decide
+  intro h
+  exact (h.2 5 (by simp)).1 (by decide)
+
+theorem high_example : PairWitnesses 367 1 0 1 10 9 {11} := by
+  have hp : Nat.Prime 11 := by decide
+  have ho : Odd 11 := by decide
+  have ht : 9 < orderOf (2 : ZMod 11) := by
+    by_contra! h
+    have aux : ∀ i : Fin 10, i.val = 0 ∨ ¬ 11 ∣ 2^i.val-1 := by decide +kernel
+    have hpos := Nat.pos_of_dvd_of_pos (prime_order_dvd hp ho) (by decide)
+    exact (aux ⟨_,Nat.lt_succ_of_le h⟩).elim hpos.ne'
+      (fun e => e ((order_dvd_mersenne 11 _).mp (dvd_refl _)))
+  refine ⟨⟨?_,fun _ => (0,0),?_,?_⟩,?_⟩
+  · intro p ph
+    rw [mem_singleton.mp ph]
+    exact ⟨hp,ho⟩
+  · intro p ph q qh _
+    exact (mem_singleton.mp ph).trans (mem_singleton.mp qh).symm
+  · intro p ph
+    rw [mem_singleton.mp ph]
+    refine ⟨lt_of_not_ge (fun h => no_low hp ho (h.trans (by decide))),
+      mem_filter.mpr ⟨by decide,mem_sift.mpr ⟨by decide,?_⟩⟩,by decide,?_⟩
+    · exact fun _ h1 h2 h3 => (no_low h1 h2 (h3.trans (by decide))).elim
+    intro d hd
+    change d^2 ∣ 363 at hd
+    have hh := Nat.le_of_dvd (by decide : 0 < 363) hd
+    have h0 : d < 20 := by nlinarith
+    have aux : ∀ i : Fin 20, i.val^2 ∣ 363 → i.val^2 < 363 := by decide +kernel
+    simp only [one_pow,mul_one,one_mul,pow_zero]
+    exact aux ⟨d,h0⟩ hd
+  intro p ph
+  rw [mem_singleton.mp ph]
+  exact ⟨by decide,by decide,by decide,ht⟩
+
+theorem swapped_candidates :
+    (3:ℕ)^2 ∣ 1581-pairShift (0,1) ∧ (5:ℕ)^2 ∣ 1581-pairShift (1,0) ∧
+      ¬PairBlockers 1581 2 0 4 {3,5} := by
+  refine ⟨by decide,by decide,?_⟩
+  rintro ⟨_,z,hz,h⟩
+  have hs : ∀ p ∈ ({3,5}:Finset ℕ), pairShift (z p) = 6 := by
+    intro p ph
+    obtain ⟨_,hm,hd,_⟩ := h p ph
+    have aux : ∀ p ∈ ({3,5}:Finset ℕ), ∀ u ∈ range 2 ×ˢ range 2,
+        p^2 ∣ 1581-pairShift u → pairShift u = 6 := by decide +kernel
+    exact aux p ph (z p) (mem_filter.mp hm).1 hd
+  exact (by decide : (3:ℕ) ≠ 5)
+    (hz (by simp) (by simp) ((hs 3 (by simp)).trans (hs 5 (by simp)).symm))
+
+theorem numerical_budget (b : ℕ) :
+    ∀ᶠ m : ℕ in atTop, ∀ u v : ℕ, 312000*(162+v^2+4*u) ≤ m.log2 →
+      ∀ n : ℕ, Odd n → 2^(m^3) ≤ n → n ≤ 2^(64*m^3) → ¬Two n →
+      m^6 ≤ 3*(activeWieferichPairs n (m^3) b (m^3)).card ∨
+        ∃ P, PairWitnesses n m b (m^3) u v P ∧ m^4 ≤ 78*P.card := by
+  filter_upwards [pair_failure_budget (by norm_num : (0:ℚ) < 1/3000) b 1 (by decide),
+    eventually_ge_atTop 1] with m h hm
+  intro u v hD n ho hn hu hno
+  have hd : (↑((162+v^2+4*u)*26:ℕ):ℚ) ≤ 1/3000/4*m.log2 := by
+    have h1 : (312000:ℚ)*(162+v^2+4*u) ≤ m.log2 := by exact_mod_cast hD
+    push_cast
+    linarith only [h1]
+  obtain ⟨P,hp,hc⟩ := h u v hd n ho hn hu hno
+  rw [one_mul] at hp hc
+  by_cases h' : m^6 ≤ 3*(activeWieferichPairs n (m^3) b (m^3)).card
+  · exact Or.inl h'
+  refine Or.inr ⟨P,hp,?_⟩
+  have h1 : (3:ℚ)*(activeWieferichPairs n (m^3) b (m^3)).card < (m:ℚ)^6 :=
+    by exact_mod_cast (lt_of_not_ge h')
+  have hm0 : (0:ℚ) < m := by exact_mod_cast hm
+  apply Nat.cast_le (α:=ℚ) |>.mp
+  apply le_of_mul_le_mul_left _ (by positivity : (0:ℚ) < (m:ℚ)^2)
+  push_cast
+  linarith only [hc,h1]
+
+theorem sharp_constants :
+    1/8 - ((45:ℚ)/364 + 1/1755 + 46/65536) = 41029/402554880 ∧
+    (667:ℚ)/1000 - 1/3000 - 1/8 = 26/48 ∧
+    48*(257:ℕ)^4 ≤ 49*256^4 ∧ 257^3 < 2*(256:ℕ)^3 := by
+  decide +kernel
+
+theorem matching_readback {P : Finset ℕ} {n T A : ℕ} (hw : SquareMatching n T A P) :
+    ∃ r : ℕ → ℕ, Set.InjOn r P ∧ ∀ p ∈ P, p.Prime ∧ Odd p ∧ 0 < r p ∧
+      (∃ i ∈ Icc 1 T, ∃ j ∈ Icc 1 T, n = r p + 2^i + 2^j) ∧
+      (∃ k, r p = p^2*k ∧ A*T^2 < k) ∧
+      ∀ d k : ℕ, r p = d^2*k → A*T^2 < k := by
+  obtain ⟨hp,z,hz,h⟩ := hw
+  have hlt (p : ℕ) (ph : p ∈ P) : pairShift (z p) < n := by
+    have := (h _ ph).2.2 1 (by simp)
+    omega
+  refine ⟨fun p => n-pairShift (z p),?_,?_⟩
+  · intro p ph q qh he
+    have h1 := hlt _ ph
+    have h2 := hlt _ qh
+    apply hz ph qh
+    change pairShift (z p) = pairShift (z q)
+    change n-pairShift (z p) = n-pairShift (z q) at he
+    omega
+  intro p ph
+  obtain ⟨hm,hd,hc⟩ := h p ph
+  obtain ⟨hi,hj⟩ := mem_product.mp hm
+  have ha (d k : ℕ) (he : n-pairShift (z p) = d^2*k) : A*T^2 < k := by
+    have ht := hc d ⟨k,he⟩
+    rw [he, mul_comm (d^2) k] at ht
+    exact lt_of_not_ge fun hn => ht.not_ge (Nat.mul_le_mul_right _ hn)
+  obtain ⟨k,hk⟩ := hd
+  refine ⟨(hp p ph).1,(hp p ph).2,Nat.sub_pos_of_lt (hlt p ph),
+    ⟨_,mem_Icc.mpr ⟨Nat.succ_pos _,mem_range.mp hi⟩,
+      _,mem_Icc.mpr ⟨Nat.succ_pos _,mem_range.mp hj⟩,?_⟩,⟨k,hk,ha _ _ hk⟩,ha⟩
+  rw [add_assoc]
+  exact (Nat.sub_add_cancel (hlt p ph).le).symm
+
+theorem labels_disjoint {P W : Finset ℕ} {n m b B u v : ℕ}
+    (h1 : LowWitnesses n (m^3) b B W) (h2 : PairWitnesses n m b B u v P) :
+    Disjoint W P ∧
+      ∃ X Y : Finset ℕ, X.card = W.card ∧ Y.card = P.card ∧ Disjoint X Y ∧
+        (∀ x ∈ X, ∃ p ∈ W, p^2 ∣ n-x) ∧ (∀ y ∈ Y, ∃ p ∈ P, p^2 ∣ n-y) := by
+  obtain ⟨z,hz,h⟩ := h1
+  obtain ⟨⟨_,w,hw,hp⟩,_⟩ := h2
+  refine ⟨disjoint_left.mpr fun p a b => (hp p b).1.not_ge (h p a).2.1,
+    W.image (fun p => pairShift (z p)),P.image (fun p => pairShift (w p)),
+    card_image_of_injOn hz,card_image_of_injOn hw,disjoint_left.mpr ?_,?_,?_⟩
+  · intro x hx hy
+    obtain ⟨p,ph,rfl⟩ := mem_image.mp hx
+    obtain ⟨q,qh,he⟩ := mem_image.mp hy
+    obtain ⟨hw',ht,hs,hd⟩ := h p ph
+    have hlt := (mem_activeWieferichPairs.mp hs).2.2.1
+    have hf := (mem_sift.mp (mem_filter.mp (hp q qh).2.1).2).2 p hw'.1 hw'.2.1 ht
+    exact hf (he.symm ▸ ((Nat.modEq_iff_dvd' hlt.le).mpr hd) : pairShift (w q) ≡ n [MOD p^2])
+  · intro x hx
+    obtain ⟨p,ph,rfl⟩ := mem_image.mp hx
+    exact ⟨p,ph,(h p ph).2.2.2⟩
+  intro x hx
+  obtain ⟨p,ph,rfl⟩ := mem_image.mp hx
+  exact ⟨p,ph,(hp p ph).2.2.1⟩
+
+theorem concrete_low : LowWitnesses (4+3*1093^2) 1 0 364 {1093} := by
+  have hw : Wieferich 1093 := (wieferich_iff (p:=1093) (by decide +kernel) (Nat.odd_iff.mpr (by decide))).mpr (by
+    rw [known_square_orders.1]
+    decide)
+  refine ⟨fun _ => (0,0), ?_, ?_⟩
+  · intro p ph q qh _
+    exact (mem_singleton.mp ph).trans (mem_singleton.mp qh).symm
+  intro p ph
+  rw [mem_singleton.mp ph]
+  refine ⟨hw,known_square_orders.1.le,mem_activeWieferichPairs.mpr
+    ⟨by decide,by decide,by decide,⟨1093,hw,known_square_orders.1.le,by decide⟩,?_⟩,by decide⟩
+  intro d hd
+  change d^2 ∣ 3*1093^2 at hd
+  have hle := Nat.le_of_dvd (by decide : 0 < (3:ℕ)*1093^2) hd
+  have hn : d^2 ≠ 3*1093^2 := by
+    intro h
+    have hm := congrArg (fun x : ℕ => x%4) h
+    change d^2%4 = 3 at hm
+    rw [Nat.pow_mod] at hm
+    have he : d%4 = 0 ∨ d%4 = 1 ∨ d%4 = 2 ∨ d%4 = 3 := by omega
+    rcases he with he|he|he|he <;> rw [he] at hm <;> contradiction
+  rw [show 1^2*2^0*d^2 = d^2 by ring]
+  exact lt_of_le_of_ne hle hn
+
+private theorem log_eventual (k : ℕ) : ∀ᶠ n : ℕ in atTop, k ≤ n.log2.log2 := by
+  filter_upwards [eventually_ge_atTop (2^(2^k))] with n hn
+  have hp := (Nat.two_pow_pos _).trans_le hn
+  have h := (Nat.le_log2 hp.ne').mpr hn
+  exact (Nat.le_log2 ((Nat.two_pow_pos _).trans_le h).ne').mpr h
+
+theorem growing_cutoffs (A : ℕ) :
+    ∀ᶠ n : ℕ in atTop, Odd n → ¬ Two n →
+      let T := n.log2
+      let H := T.log2
+      (∃ W, SquareMatching n T A W ∧ 45 ≤ W.card ∧
+        ∀ p ∈ W, Wieferich p ∧ 100000 < p ∧ squareOrder p ≤ 2*(A+1)*T) ∨
+      ∃ P, SquareMatching n T A P ∧ T^4 ≤ (49*P.card)^3 ∧
+        ∀ p ∈ P, ¬p ∣ n ∧ A*T < squareOrder p ∧ (H/64000000)^3*T^4 < p^3 ∧
+          (H/16000000).sqrt^3*T^2 < orderOf (2 : ZMod p)^3 := by
+  filter_upwards [pair_failure_all_odd A,log_eventual 1296000000] with n h hn
+  intro ho hno
+  rcases h ho hno with h|h
+  · exact Or.inl h
+  refine Or.inr (h _ _ ?_)
+  have hs := Nat.sqrt_le' (n.log2.log2/16000000)
+  omega
+
+end Checks.Witnesses

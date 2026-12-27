@@ -228,34 +228,27 @@ theorem OrderTail.cauchy {M : ℚ} {N : ℕ} (h : OrderTail N M)
   obtain ⟨P,hp,ht,hb⟩ := big k
   exact (not_lt_of_ge (hb.trans (h _ hp ht))) ((div_lt_iff₀ he).mp hk)
 
-private theorem count_lift {A P : Finset ℕ} (hs : A ⊆ P) (hp : OddPrimes P) (c : ℕ → ℕ) :
-    (missed A c).card * (coverPeriod P / coverPeriod A) ≤
-      (missed P c).card + ∑ p ∈ P \ A, (hitClass (coverPeriod P) p (c p)).card := by
-  let L := coverPeriod P
+theorem count_lift_range {A P S : Finset ℕ} {L : ℕ} (hp : OddPrimes A) (c : ℕ → ℕ)
+    (h : ∀ i < L, i ∈ S ∨ ∃ p ∈ P, i ≡ c p [MOD squareOrder p]) :
+    (missed A c).card * (L / coverPeriod A) ≤ S.card + ∑ p ∈ P \ A, (hitClass L p (c p)).card := by
   let D := coverPeriod A
-  have hd : 0 < D := coverPeriod_positive fun p h => hp p (hs h)
-  have hdv : D ∣ L :=
-    lcm_dvd (fun p h => dvd_lcm (f := squareOrder) (hs h))
+  have hd : 0 < D := coverPeriod_positive hp
   let F := fun p => hitClass L p (c p)
-  have hle : ((missed A c) ×ˢ (range (L/D))).card ≤
-      (missed P c ∪ (P \ A).biUnion F).card := by
+  have hle : ((missed A c) ×ˢ (range (L/D))).card ≤ (S ∪ (P \ A).biUnion F).card := by
     refine card_le_card_of_injOn (fun i => i.1+D*i.2) ?_ ?_
-    · rintro ⟨j,k⟩ h
-      obtain ⟨hj,hk⟩ := mem_product.mp h
+    · rintro ⟨j,k⟩ h'
+      obtain ⟨hj,hk⟩ := mem_product.mp h'
       obtain ⟨hj',ha⟩ := missed_criterion.mp hj
       have hlt : j+D*k < L := by
         calc
           _ < D + D*k := Nat.add_lt_add_right hj' _
           _ = D*(k+1) := by rw [Nat.mul_succ, add_comm]
           _ ≤ D*(L/D) := Nat.mul_le_mul_left _ (mem_range.mp hk)
-          _ = L := Nat.mul_div_cancel' hdv
+          _ ≤ L := Nat.mul_div_le L D
       apply mem_union.mpr
-      by_cases hv : j+D*k ∈ missed P c
-      · exact .inl hv
+      rcases h _ hlt with hs | ⟨p,ph,hm⟩
+      · exact .inl hs
       right
-      obtain ⟨p,ph,hm⟩ : ∃ p ∈ P, j+D*k ≡ c p [MOD squareOrder p] := by
-        by_contra! hn
-        exact hv (missed_criterion.mpr ⟨hlt,hn⟩)
       have hmod : j+D*k ≡ j [MOD D] := Nat.add_mul_mod_self_left _ _ _
       refine mem_biUnion.mpr ⟨p, mem_sdiff.mpr ⟨ph,?_⟩, mem_filter.mpr ⟨mem_range.mpr hlt,hm⟩⟩
       intro hpa
@@ -264,13 +257,24 @@ private theorem count_lift {A P : Finset ℕ} (hs : A ⊆ P) (hp : OddPrimes P) 
       change i+D*k = j+D*l at he
       have hi' : i < D := (missed_criterion.mp (mem_product.mp hi).1).1
       have hj' : j < D := (missed_criterion.mp (mem_product.mp hj).1).1
-      have h := congrArg (fun a => a%D) he
+      have h' := congrArg (fun a => a%D) he
       rw [Nat.add_mul_mod_self_left, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi',
-        Nat.mod_eq_of_lt hj'] at h
+        Nat.mod_eq_of_lt hj'] at h'
       subst j
       exact Prod.ext rfl (Nat.eq_of_mul_eq_mul_left hd (Nat.add_left_cancel he))
   rw [card_product, card_range] at hle
   exact hle.trans ((card_union_le ..).trans (Nat.add_le_add_left card_biUnion_le _))
+
+private theorem count_lift {A P : Finset ℕ} (hs : A ⊆ P) (hp : OddPrimes P) (c : ℕ → ℕ) :
+    (missed A c).card * (coverPeriod P / coverPeriod A) ≤
+      (missed P c).card + ∑ p ∈ P \ A, (hitClass (coverPeriod P) p (c p)).card := by
+  apply count_lift_range (fun p h => hp p (hs h)) c
+  intro i hi
+  by_cases h : i ∈ missed P c
+  · exact .inl h
+  right
+  by_contra! hn
+  exact h (missed_criterion.mpr ⟨hi,hn⟩)
 
 theorem gap_drop_le {A P : Finset ℕ} (hs : A ⊆ P) (hp : OddPrimes P) (c : ℕ → ℕ) :
     gap A c ≤ gap P c + ∑ p ∈ P \ A, 1 / (squareOrder p : ℚ) := by
@@ -523,6 +527,7 @@ theorem divergent_iff_dense_tails :
 end Erdos11
 
 #print axioms Erdos11.missed_criterion
+#print axioms Erdos11.count_lift_range
 #print axioms Erdos11.coverPeriod_positive
 #print axioms Erdos11.gap_pos_iff_not_cover
 #print axioms Erdos11.greedy_gap

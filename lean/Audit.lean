@@ -22,6 +22,9 @@ private def complete (actual expected : List Name) : Bool :=
 #guard !complete [`a, `a] [`a, `a]
 
 private def generated : List Name := [
+  `Erdos11.largeBlockers._proof_1, `Erdos11.pairTarget.eq_1, `Erdos11.sift.eq_1,
+  `Erdos11.lowWieferichPairs.eq_1, `Erdos11.activeWieferichPairs.eq_1, `Erdos11.lowWieferich.eq_1,
+  `Erdos11.OddPrimes.eq_1, `Erdos11.pairShift.eq_1,
   `Erdos11.pairHits.eq_1, `Erdos11.pairHitResidues._proof_1,
   `Erdos11.OrderFront.allowance.eq_1,
   `Erdos11.OrderFront.bases.eq_1,
