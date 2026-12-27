@@ -6,7 +6,7 @@ package erdos11 where
 
 require mathlib from git "https://github.com/leanprover-community/mathlib4.git" @ "v4.36.0"
 
-def targets := "Erdos11 SmallOrders Covers Patterns Witnesses Pairs Certificates Moments Events Grids Orders Stepanov Diagonals SquareWindows PowerSquares OrderFront PrimePlane PrimeSurface PrimeFactors PrimeJets PrimeElimination PrimeIncidence LiftSlope Sift WitnessCost ExponentSieve BoundedCovers CoverPeriods ShortWindows Obstructions GrowingCaps Conjectures Checks".splitOn " "
+def targets := "Erdos11 SmallOrders Covers Patterns Witnesses Pairs Certificates Moments Events Grids Orders Stepanov Diagonals SquareWindows PowerSquares OrderFront PrimePlane PrimeSurface PrimeFactors PrimeJets PrimeElimination PrimeIncidence LiftSlope Sift WitnessCost ExponentSieve BoundedCovers CoverPeriods ShortWindows Obstructions GrowingCaps PrimeRows Conjectures Checks".splitOn " "
 
 @[default_target]
 lean_lib Erdos11 where
