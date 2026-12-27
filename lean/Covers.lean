@@ -1574,3 +1574,413 @@ end Erdos11
 #print axioms Erdos11.run_cost_of_erdos_11
 #print axioms Erdos11.free_after_run
 end
+
+@[expose] public section
+open Finset
+open scoped Classical
+namespace Erdos11
+
+def blockSize (d j : ℕ) : ℕ := ∑ i ∈ range (j+1), (2*d).choose i
+
+namespace TupleGrowth
+
+private noncomputable def hit (r : ℕ → ℕ) (p s : ℕ) : ℚ :=
+  if activeShift r p s then 1/(squareOrder p : ℚ) else 0
+
+private theorem hit_nonneg (r : ℕ → ℕ) (p s : ℕ) : 0 ≤ hit r p s := by
+  unfold hit
+  split <;> positivity
+
+private theorem interval_cap {p X : ℕ} (r : ℕ → ℕ) (a : ℕ)
+    (hp : Wieferich p) (hx : X ≤ p) :
+    (∑ s ∈ range (X^2), hit r p (a+s)) ≤ 1 := by
+  let A := (range (X^2)).filter fun s => activeShift r p (a+s)
+  have hh (s : ℕ) (hs : s ∈ A) : ∃ i : ℕ, 2^i+(a+s) ≡ r p [MOD p^2] :=
+    (mem_filter.mp hs).2
+  choose! i hi using hh
+  have ht := squareOrder_pos hp.1 hp.2.1
+  have hm (s : ℕ) (hs : s ∈ A) : s < p^2 :=
+    (mem_range.mp (mem_filter.mp hs).1).trans_le (Nat.pow_le_pow_left hx 2)
+  have hc : A.card ≤ squareOrder p := by
+    rw [← card_range (squareOrder p)]
+    refine card_le_card_of_injOn (fun s => i s % squareOrder p)
+      (fun s _ => mem_range.mpr (Nat.mod_lt _ ht)) ?_
+    intro s hs t ht he
+    have hpow := (pow_two_modEq_iff hp.1 hp.2.1 (i s) (i t)).mpr he
+    exact (Nat.ModEq.add_left_cancel' a
+      (Nat.ModEq.add_left_cancel hpow ((hi s hs).trans (hi t ht).symm))).eq_of_lt_of_lt
+        (hm _ hs) (hm _ ht)
+  simp only [hit,← sum_filter,sum_const,nsmul_eq_mul,← mul_div_assoc,mul_one]
+  exact (div_le_one (by positivity : (0:ℚ) < squareOrder p)).mpr (by exact_mod_cast hc)
+
+private noncomputable def total (P : Finset ℕ) (r : ℕ → ℕ) (X a : ℕ) : ℚ :=
+  ∑ p ∈ (moreW P).filter (X ≤ ·), ∑ s ∈ range (X^2), hit r p (a+s)
+
+private theorem total_bound (P : Finset ℕ) (r : ℕ → ℕ) (X a : ℕ) :
+    total P r X a ≤ ((moreW P).filter (X ≤ ·)).card := by
+  unfold total
+  simpa using (sum_le_sum (s:=(moreW P).filter (X ≤ ·))
+    (fun p ph => interval_cap r a (large_moreW (mem_filter.mp ph).1).1 (mem_filter.mp ph).2))
+
+private def Demand (P : Finset ℕ) (r : ℕ → ℕ) (X k : ℕ) (c : ℚ) : Prop :=
+  ∀ a : ℕ, sparseShift k a → c < total P r X a
+
+private theorem initial {P : Finset ℕ} {r : ℕ → ℕ} {k : ℕ}
+    (hp : OddPrimes P) (hc : tupleCover (k+1) P r) :
+    Demand P r 1 k (66368/100000) := by
+  intro a ha
+  have hf : (moreW P).filter (1 ≤ ·) = moreW P :=
+    filter_true_of_mem (fun _ h => (large_moreW h).1.1.pos)
+  simpa [total,hf,hit,sliceMass,sum_filter] using slice_lower hp hc ha
+
+private theorem shift_join {k j a b : ℕ} (ha : sparseShift k a)
+    (hb : sparseShift j b) (d : ℕ) : sparseShift (k+j) (a+2^d*b) := by
+  obtain ⟨m,hm,e,rfl⟩ := ha
+  obtain ⟨n,hn,f,rfl⟩ := hb
+  refine ⟨m+n,Nat.add_le_add hm hn,Fin.append e (fun i => d+f i),?_⟩
+  rw [powerSum,Fin.sum_univ_add,powerSum,powerSum,mul_sum]
+  simp only [Fin.append_left,Fin.append_right,pow_add]
+
+private theorem join_intervals {T : Finset ℕ} {X q : ℕ}
+    (hX : 0 < X) (ht : T ⊆ range (q^2)) (r : ℕ → ℕ) (a p : ℕ) :
+    (∑ t ∈ T, ∑ s ∈ range (X^2), hit r p (a+X^2*t+s)) ≤
+      ∑ s ∈ range ((X*q)^2), hit r p (a+s) := by
+  let f (z : ℕ × ℕ) := X^2*z.1+z.2
+  have hx : 0 < X^2 := by positivity
+  have h1 (z : ℕ × ℕ) (hz : z ∈ T ×ˢ range (X^2)) : z.2 < X^2 :=
+    mem_range.mp (mem_product.mp hz).2
+  have hd (z : ℕ × ℕ) (hz : z ∈ T ×ˢ range (X^2)) : f z%(X^2) = z.2 := by
+    unfold f
+    rw [add_comm,Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt (h1 z hz)]
+  have he : Set.InjOn f ↑(T ×ˢ range (X^2)) := by
+    intro z hz y hy h
+    have hs := (hd z hz).symm.trans ((congrArg (·%(X^2)) h).trans (hd y hy))
+    unfold f at h
+    rw [hs] at h
+    exact Prod.ext (Nat.eq_of_mul_eq_mul_left hx (Nat.add_right_cancel h)) hs
+  have hu : (T ×ˢ range (X^2)).image f ⊆ range ((X*q)^2) := by
+    intro i hi
+    obtain ⟨z,hz,rfl⟩ := mem_image.mp hi
+    have hl := mem_range.mp (ht (mem_product.mp hz).1)
+    rw [mem_range,mul_pow]
+    exact (Nat.add_lt_add_left (h1 z hz) _).trans_le
+      (by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hl)
+  rw [← sum_product']
+  exact sum_le_sum_of_injOn f he hu (fun z _ => by simp [f,add_assoc])
+    (fun _ _ _ => hit_nonneg ..)
+
+private theorem restrict_mass {P : Finset ℕ} {r : ℕ → ℕ} {X Y a : ℕ} (h : X ≤ Y)
+    {l : ℚ} (hl : (((moreW P).filter (X ≤ ·) \ (moreW P).filter (Y ≤ ·)).card : ℚ) ≤ l) :
+    total P r X a ≤ l + ∑ p ∈ (moreW P).filter (Y ≤ ·),
+      ∑ s ∈ range (X^2), hit r p (a+s) := by
+  let U := (moreW P).filter (X ≤ ·)
+  let V := (moreW P).filter (Y ≤ ·)
+  have hs : V ⊆ U := fun _ ph => mem_filter.mpr
+    ⟨(mem_filter.mp ph).1,h.trans (mem_filter.mp ph).2⟩
+  unfold total
+  rw [← sum_sdiff hs]
+  refine add_le_add_left (le_trans ?_ hl) _
+  have hu (p : ℕ) (ph : p ∈ U \ V) := mem_filter.mp (mem_sdiff.mp ph).1
+  simpa using (sum_le_sum (s:=U \ V)
+    (fun p ph => interval_cap r a (large_moreW (hu p ph).1).1 (hu p ph).2))
+
+private theorem amplify {P : Finset ℕ} {r : ℕ → ℕ} {e d j k : ℕ} {c l : ℚ}
+    (h : Demand P r (2^e) (k+j) c)
+    (hl : (((moreW P).filter (2^e ≤ ·) \ (moreW P).filter (2^(e+d) ≤ ·)).card : ℚ) ≤ l) :
+    Demand P r (2^(e+d)) k (blockSize d j*(c-l)) := by
+  obtain ⟨T,ht,hh,hc⟩ := sparse_block_count (2*d) j
+  change T.card = blockSize d j at hc
+  have hn : T.Nonempty := by
+    apply card_pos.mp
+    rw [hc,blockSize,sum_range_succ',Nat.choose_zero_right]
+    omega
+  have hT : T ⊆ range ((2^d)^2) := by rwa [← pow_mul,mul_comm d]
+  have hsub : 2^e ≤ (2:ℕ)^(e+d) := Nat.pow_le_pow_right (by decide) (Nat.le_add_right ..)
+  intro a ha
+  let X := (2:ℕ)^e
+  let V := (moreW P).filter (2^(e+d) ≤ ·)
+  have h1 (t : ℕ) (th : t ∈ T) : c-l <
+      ∑ p ∈ V, ∑ s ∈ range (X^2), hit r p (a+X^2*t+s) := by
+    have hi := shift_join ha (hh t th) (2*e)
+    rw [mul_comm 2 e,pow_mul] at hi
+    exact (sub_lt_iff_lt_add'.mpr ((h _ hi).trans_le (restrict_mass hsub hl)))
+  rw [← hc]
+  have hh' := sum_lt_sum_of_nonempty hn h1
+  rw [sum_const,nsmul_eq_mul,sum_comm] at hh'
+  refine hh'.trans_le (sum_le_sum fun p ph => ?_)
+  have hj := join_intervals (X:=X) (by unfold X; positivity) hT r a p
+  simp only [X,← pow_add] at hj
+  exact hj
+
+private theorem amplify_next {P : Finset ℕ} {r : ℕ → ℕ} {e d j k : ℕ} {c : ℚ}
+    (h : Demand P r (2^e) (k+j) c) :
+    Demand P r (2^(e+d)) k (blockSize d j*(c-(2:ℚ)^(e+d))) := by
+  apply amplify h
+  have hs : (moreW P).filter (2^e ≤ ·) \ (moreW P).filter (2^(e+d) ≤ ·) ⊆ range (2^(e+d)) := by
+    intro p ph
+    obtain ⟨h1,h2⟩ := mem_sdiff.mp ph
+    exact mem_range.mpr (lt_of_not_ge (fun hu => h2 (mem_filter.mpr ⟨(mem_filter.mp h1).1,hu⟩)))
+  have hcard := card_le_card hs
+  rw [card_range] at hcard
+  exact_mod_cast hcard
+
+private theorem start {P : Finset ℕ} {r : ℕ → ℕ} {k : ℕ}
+    (hp : OddPrimes P) (hc : tupleCover (k+16+1) P r) :
+    Demand P r (2^16) k (blockSize 16 16*((66368:ℚ)/100000-0)) := by
+  apply amplify (e:=0) (d:=16) (j:=16) (initial hp hc)
+  have he : (moreW P).filter ((2:ℕ)^0 ≤ ·) \ (moreW P).filter (2^(0+16) ≤ ·) = ∅ := by
+    apply eq_empty_of_forall_notMem
+    intro p ph
+    obtain ⟨h1,h2⟩ := mem_sdiff.mp ph
+    have hm := (mem_filter.mp h1).1
+    exact h2 (mem_filter.mpr ⟨hm,(by decide : 2^(0+16) ≤ (100000:ℕ)).trans (large_moreW hm).2.le⟩)
+  rw [he,card_empty,Nat.cast_zero]
+
+private theorem Demand.reduce {P : Finset ℕ} {r : ℕ → ℕ} {X k : ℕ} {c c' : ℚ}
+    (h : Demand P r X k c) (he : c' ≤ c) : Demand P r X k c' :=
+  fun a ha => he.trans_lt (h a ha)
+
+private theorem iterate {P : Finset ℕ} {r : ℕ → ℕ} {d j e : ℕ} {b B : ℕ}
+    (hb : b*2^d+blockSize d j*2^d ≤ blockSize d j*b) (n k : ℕ)
+    (h : Demand P r (2^e) (k+n*j) ((B:ℚ) + b*2^e)) :
+    Demand P r (2^(e+n*d)) k ((B:ℚ)*blockSize d j^n + b*2^(e+n*d)) := by
+  induction n generalizing k with
+  | zero => simpa using h
+  | succ n ih =>
+    rw [Nat.succ_mul,← add_assoc,add_right_comm] at h
+    have hu := amplify_next (d:=d) (ih (k+j) h)
+    rw [Nat.succ_mul,← add_assoc,pow_succ]
+    refine hu.reduce ?_
+    have hq : (b:ℚ)*2^d+blockSize d j*2^d ≤ (blockSize d j:ℚ)*b := by exact_mod_cast hb
+    rw [pow_add ((2:ℚ)) (e+n*d)]
+    linarith only [mul_le_mul_of_nonneg_right hq (by positivity : (0:ℚ) ≤ 2^(e+n*d))]
+
+private theorem consequence {P : Finset ℕ} {r : ℕ → ℕ} {X k : ℕ} {c : ℚ}
+    (h : Demand P r X k c) :
+    ∃ W ⊆ P, (∀ p ∈ W, Wieferich p ∧ 100000 < p ∧ X ≤ p) ∧ c < W.card := by
+  refine ⟨(moreW P).filter (X ≤ ·),?_,?_,?_⟩
+  · intro p ph
+    exact (mem_filter.mp (mem_erase.mp (mem_erase.mp (mem_filter.mp ph).1).2).2).1
+  · intro p ph
+    obtain ⟨hm,hx⟩ := mem_filter.mp ph
+    exact ⟨(large_moreW hm).1,(large_moreW hm).2,hx⟩
+  exact (h 0 ⟨0,Nat.zero_le _,fun _ => 0,by simp [powerSum]⟩).trans_le (total_bound ..)
+
+private theorem explicit_start : blockSize 16 16 = 2448023843 := by
+  decide +kernel
+
+private theorem explicit_step : blockSize 10 3 = 1351 := by
+  decide +kernel
+
+theorem growth {P : Finset ℕ} {r : ℕ → ℕ} {k n : ℕ}
+    (hp : OddPrimes P) (hc : tupleCover (k+1) P r) (hk : 16+n*3 ≤ k) :
+    ∃ W ⊆ P, (∀ p ∈ W, Wieferich p ∧ 100000 < p ∧ 2^(16+n*10) ≤ p) ∧
+      1347000000*1351^n + 4231*2^(16+n*10) < W.card := by
+  have h := start hp (tuple_cover_mono hp hc (show 0+n*3+16 ≤ k by omega))
+  have hh := iterate (d:=10) (j:=3) (B:=1347000000) (b:=4231)
+    (by rw [explicit_step]; decide) n 0
+    (h.reduce (by rw [explicit_start]; norm_num))
+  obtain ⟨W,hs,hw,hc⟩ := consequence hh
+  rw [explicit_step] at hc
+  exact ⟨W,hs,hw,by exact_mod_cast hc⟩
+
+#print axioms Erdos11.TupleGrowth.growth
+
+private theorem preload {d : ℕ} :
+    ((2^29*42^d : ℕ) : ℚ) + ((2^d*((2:ℕ)^d+1) : ℕ):ℚ)*2^(16+d*3) ≤
+      (2^30:ℚ)*42^d + 10*2^(16+d*3) := by
+  have hq : (2:ℚ)^d + 1 ≤ 2*2^d := by
+    linarith only [one_le_pow₀ (show (1:ℚ) ≤ 2 by norm_num) (n:=d)]
+  have hu : (2:ℚ)^d*(2^d+1)*2^(16+d*3) ≤ 2^29*42^d := by
+    calc
+      _ ≤ (2:ℚ)^d*(2*2^d)*2^(16+d*3) := by gcongr
+      _ = (2:ℚ)^17*32^d := by
+        rw [pow_add,mul_comm d 3,pow_mul]
+        rw [show (32:ℚ) = 2*2*2^3 by norm_num,mul_pow,mul_pow]
+        ring
+      _ ≤ _ := by gcongr <;> norm_num
+  push_cast
+  linarith only [hu,show (0:ℚ) ≤ 2^(16+d*3) from by positivity]
+
+private theorem reserve {d j : ℕ} (hm : 2^d < blockSize d j) :
+    2^d*(2^d+1)*2^d + blockSize d j*2^d ≤ blockSize d j*(2^d*(2^d+1)) := by
+  calc
+    _ ≤ 2^d*blockSize d j*2^d + blockSize d j*2^d := by gcongr; exact hm
+    _ = _ := by ring
+
+theorem block_growth {P : Finset ℕ} {r : ℕ → ℕ} {k n d j : ℕ}
+    (hp : OddPrimes P) (hc : tupleCover (k+1) P r)
+    (hm : 2^d < blockSize d j) (hk : n*j+d*3+16 ≤ k) :
+    ∃ W ⊆ P, (∀ p ∈ W, Wieferich p ∧ 100000 < p ∧ 2^(16+d*3+n*d) ≤ p) ∧
+      2^29*42^d*blockSize d j^n + 2^d*(2^d+1)*2^(16+d*3+n*d) < W.card := by
+  have hh : blockSize 3 3 = 42 := by decide +kernel
+  have h := start hp (tuple_cover_mono hp hc (show 0+n*j+d*3+16 ≤ k by omega))
+  have h1 := iterate (d:=3) (j:=3) (B:=2^30) (b:=10)
+    (by rw [hh]; decide) d (0+n*j) (h.reduce (by rw [explicit_start]; norm_num))
+  rw [hh] at h1
+  have h2 := iterate (reserve hm) n 0
+    (h1.reduce (by simpa only [Nat.cast_pow,Nat.cast_ofNat] using (preload (d:=d))))
+  obtain ⟨W,hW,hw,hc⟩ := consequence h2
+  exact ⟨W,hW,hw,by exact_mod_cast hc⟩
+
+#print axioms Erdos11.TupleGrowth.block_growth
+
+set_option maxRecDepth 12000 in
+private theorem block_23 : 2^1891 < blockSize 1891 418 := by
+  have h : 2^1891 < Nat.choose (2*1891) 418 := by
+    rw [Nat.choose_eq_factorial_div_factorial (by decide)]
+    decide +kernel
+  exact h.trans_le (single_le_sum (f:=fun i => (2*1891).choose i)
+    (fun _ _ => Nat.zero_le _) (mem_range.mpr (Nat.lt_succ_self 418)))
+
+theorem geometric_growth {P : Finset ℕ} {r : ℕ → ℕ} {k : ℕ}
+    (hp : OddPrimes P) (hc : tupleCover (k+1) P r) :
+    ∃ W ⊆ P, (∀ p ∈ W, Wieferich p ∧ 100000 < p ∧ 23^(k-6106) ≤ p) ∧
+      23^(k-6106) < W.card := by
+  by_cases h : k < 5689
+  · have hi := tuple_cover_mono hp hc (Nat.zero_le k)
+    obtain ⟨c,he⟩ := (square_cover_iff_exponent_cover hp).mp
+      ⟨r,fun i => by simpa [powerSum] using hi (fun _ => i)⟩
+    obtain ⟨W,hs,hw,hh⟩ := cover_fiber_count hp he
+    rw [Nat.sub_eq_zero_of_le (by omega : k ≤ 6106),pow_zero]
+    exact ⟨W,hs,fun p ph => ⟨(hh p ph).1,(hh p ph).2,(hh p ph).1.1.pos⟩,by omega⟩
+  let n := (k-5689)/418
+  have hk : n*418+1891*3+16 ≤ k := by unfold n; omega
+  obtain ⟨W,hs,hw,hc⟩ := block_growth hp hc block_23 hk
+  have hb : (23:ℕ)^(k-6106) ≤ (2^1891)^n := by
+    calc
+      _ ≤ 23^(418*n) := Nat.pow_le_pow_right (by decide) (by unfold n; omega)
+      _ ≤ _ := by rw [pow_mul]; exact Nat.pow_le_pow_left (by decide +kernel) _
+  refine ⟨W,hs,?_,?_⟩
+  · intro p ph
+    obtain ⟨hm,hp,hb'⟩ := hw p ph
+    refine ⟨hm,hp,hb.trans (le_trans ?_ hb')⟩
+    rw [← pow_mul,mul_comm 1891 n]
+    exact Nat.pow_le_pow_right (by decide) (Nat.le_add_left ..)
+  have hq := hb.trans (Nat.pow_le_pow_left block_23.le n)
+  exact (hq.trans ((Nat.le_mul_of_pos_left _
+    (by positivity : 0 < (2:ℕ)^29*42^1891)).trans (Nat.le_add_right ..))).trans_lt hc
+
+#print axioms Erdos11.TupleGrowth.geometric_growth
+
+theorem divisibility_budget {P E : Finset ℕ}
+    (hp : OddPrimes P) (hn : ∀ t ∈ E, 0 < t)
+    (hc : ∀ p ∈ P, ∃ t ∈ E, squareOrder p ∣ t) :
+    2*(∑ p ∈ P, p.log2) ≤ ∑ t ∈ E, t := by
+  let D := ∏ t ∈ E, (2^t-1 : ℕ)
+  have hd : 0 < D := prod_pos (fun t h =>
+    Nat.sub_pos_of_lt (Nat.one_lt_pow (hn t h).ne' (by decide)))
+  have hh (p : ℕ) (ph : p ∈ P) : p^2 ∣ D := by
+    obtain ⟨t,th,ht⟩ := hc p ph
+    have he : 2^t ≡ 1 [MOD p^2] := by
+      rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow,Nat.cast_ofNat,Nat.cast_one]
+      exact orderOf_dvd_iff_pow_eq_one.mp ht
+    exact he.symm.dvd'.trans (dvd_prod_of_mem (fun i => (2:ℕ)^i-1) th)
+  apply (Nat.pow_le_pow_iff_right (by decide : 1 < (2:ℕ))).mp
+  calc
+    _ = ∏ p ∈ P, ((2:ℕ)^p.log2)^2 := by
+      rw [mul_comm,pow_mul,← prod_pow_eq_pow_sum,prod_pow]
+    _ ≤ ∏ p ∈ P, p^2 := prod_le_prod (fun p ph =>
+      Nat.pow_le_pow_left (Nat.log2_self_le (hp p ph).1.ne_zero) _)
+    _ ≤ D := Nat.le_of_dvd hd (prime_sq_product P (fun p ph => (hp p ph).1) hh)
+    _ ≤ ∏ t ∈ E, (2:ℕ)^t := prod_le_prod (fun _ _ => Nat.sub_le ..)
+    _ = _ := prod_pow_eq_pow_sum ..
+
+theorem compressed_order_cost {P : Finset ℕ} {D : ℕ}
+    (hp : OddPrimes P) (ht : ∀ p ∈ P, squareOrder p ≤ D) :
+    4*(∑ p ∈ P, p.log2) + D/2*(D/2+1) ≤ D*(D+1) := by
+  let E := range (D+1) \ range (D/2+1)
+  have hn : ∀ t ∈ E, 0 < t := by
+    intro t h
+    have := Nat.le_of_not_gt ((mem_range.not).mp (mem_sdiff.mp h).2)
+    omega
+  have hc (p : ℕ) (ph : p ∈ P) : ∃ t ∈ E, squareOrder p ∣ t := by
+    let t := squareOrder p
+    have he : 0 < t := squareOrder_pos (hp p ph).1 (hp p ph).2
+    have ht' : t ≤ D := ht p ph
+    have hu := Nat.le_mul_of_pos_right t (Nat.div_pos ht' he)
+    have hm := Nat.mod_lt D he
+    have hx := Nat.mod_add_div D t
+    exact ⟨t*(D/t),mem_sdiff.mpr ⟨mem_range.mpr (by omega),mem_range.not.mpr (by omega)⟩,
+      dvd_mul_right ..⟩
+  have hh := divisibility_budget hp hn hc
+  have hs : range (D/2+1) ⊆ range (D+1) := range_mono (by omega)
+  have hu : ((∑ t ∈ E, t) + ∑ t ∈ range (D/2+1), t)*2 = (∑ t ∈ range (D+1), t)*2 :=
+    congrArg (·*2) (sum_sdiff hs)
+  rw [add_mul,sum_range_id_mul_two,sum_range_id_mul_two,Nat.add_sub_cancel,Nat.add_sub_cancel,
+    mul_comm (D/2+1),mul_comm (D+1)] at hu
+  omega
+
+private theorem lower_logs {P : Finset ℕ} {k : ℕ}
+    (ha : ∀ p ∈ P, Wieferich p ∧ 100000 < p ∧ 23^(k-6106) ≤ p) :
+    P.card*max 16 (4*(k-6106)) ≤ ∑ p ∈ P, p.log2 := by
+  have h1 (p : ℕ) (ph : p ∈ P) : max 16 (4*(k-6106)) ≤ p.log2 := by
+    obtain ⟨hw,hm,hb⟩ := ha p ph
+    apply (Nat.le_log2 hw.1.ne_zero).mpr
+    rcases le_total 16 (4*(k-6106)) with hu|hu
+    · rw [max_eq_right hu,pow_mul]
+      exact (Nat.pow_le_pow_left (by decide : 2^4 ≤ 23) _).trans hb
+    rw [max_eq_left hu]
+    exact (by decide : 2^16 ≤ (100000:ℕ)).trans hm.le
+  simpa only [sum_const,nsmul_eq_mul,Nat.cast_id] using sum_le_sum h1
+
+theorem growth_period {P : Finset ℕ} {r : ℕ → ℕ} {k : ℕ}
+    (hp : OddPrimes P) (hc : tupleCover (k+1) P r) :
+    2*(23^(k-6106)*max 16 (4*(k-6106))) < coverPeriod P := by
+  obtain ⟨W,hs,ha,hh⟩ := geometric_growth hp hc
+  have he : 0 < coverPeriod P :=
+    Nat.pos_of_ne_zero (lcm_ne_zero_iff.mpr fun p ph =>
+      (squareOrder_pos (hp p ph).1 (hp p ph).2).ne')
+  have h := divisibility_budget (P:=W) (E:={coverPeriod P})
+    (fun p ph => hp p (hs ph)) (by simpa using he)
+    (fun p ph => ⟨_,mem_singleton_self _,dvd_lcm (f:=squareOrder) (hs ph)⟩)
+  rw [sum_singleton] at h
+  have hu : 0 < max 16 (4*(k-6106)) := (by decide : 0 < 16).trans_le (le_max_left ..)
+  exact (Nat.mul_lt_mul_of_pos_left
+    ((Nat.mul_lt_mul_of_pos_right hh hu).trans_le (lower_logs ha)) (by decide : 0 < 2)).trans_le h
+
+theorem growth_orders {P : Finset ℕ} {r : ℕ → ℕ} {k : ℕ}
+    (hp : OddPrimes P) (hc : tupleCover (k+1) P r) :
+    let B := 23^(k-6106)
+    let L := max 16 (4*(k-6106))
+    ∃ W ⊆ P, B < 2*W.card ∧ ∀ p ∈ W,
+      Wieferich p ∧ 100000 < p ∧ B ≤ p ∧ 2*L*B < squareOrder p^2 := by
+  intro B L
+  obtain ⟨A,hs,ha,hh⟩ := geometric_growth hp hc
+  let D := Nat.sqrt (2*L*B)
+  let Q := A.filter fun p => squareOrder p ≤ D
+  have hq : Q ⊆ A := filter_subset ..
+  have hl : 0 < L := (by decide : 0 < 16).trans_le (le_max_left ..)
+  have h2 : Q.card*L ≤ ∑ p ∈ Q, p.log2 :=
+    lower_logs (k:=k) (fun p ph => ha p (hq ph))
+  have h3 := compressed_order_cost (P:=Q) (D:=D)
+    (fun p ph => hp _ (hs (hq ph))) (fun p ph => (mem_filter.mp ph).2)
+  have h4 : 4 ≤ D := Nat.le_sqrt'.mpr ((by decide : 4^2 ≤ 2*16*1).trans
+    (Nat.mul_le_mul (Nat.mul_le_mul_left _ (le_max_left ..)) (by change 0 < B; unfold B; positivity)))
+  have hd : D ≤ D/2*(D/2+1) := by
+    have := Nat.mul_le_mul_right (D/2+1) (show 2 ≤ D/2 by omega)
+    omega
+  have h5 : 2*Q.card ≤ B := by
+    apply Nat.le_of_mul_le_mul_right _ hl
+    rw [mul_assoc,mul_comm B L]
+    have hu : D^2 ≤ 2*L*B := Nat.sqrt_le' _
+    rw [Nat.mul_succ D D] at h3
+    rw [pow_two,mul_assoc] at hu
+    omega
+  refine ⟨A \ Q,sdiff_subset.trans hs,?_,?_⟩
+  · have := card_sdiff_add_card_eq_card hq
+    change B < A.card at hh
+    omega
+  intro p ph
+  obtain ⟨pa,pq⟩ := mem_sdiff.mp ph
+  obtain ⟨hw,ht,hb⟩ := ha p pa
+  exact ⟨hw,ht,hb,lt_of_not_ge (fun h => pq (mem_filter.mpr ⟨pa,Nat.le_sqrt'.mpr h⟩))⟩
+
+#print axioms Erdos11.TupleGrowth.divisibility_budget
+#print axioms Erdos11.TupleGrowth.compressed_order_cost
+#print axioms Erdos11.TupleGrowth.growth_orders
+#print axioms Erdos11.TupleGrowth.growth_period
+
+end TupleGrowth
+end Erdos11
+end

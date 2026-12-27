@@ -7,14 +7,17 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 | Checked result | Lean proof |
 | --- | --- |
 | Zero density of odd failures is equivalent to the absence of a finite cover. | [Patterns](../../lean/Patterns.lean#L706) |
-| A two-power cover requires at least 1,658 distinct Wieferich primes. | [Eight diagonals](../../lean/Diagonals.lean#L438) |
+| A two-power cover requires at least 1,821 distinct Wieferich primes. | [Separated diagonals](../../lean/Diagonals.lean#L725) |
 | For each sufficiently large odd one-power failure $n$, either at least 249 Wieferich primes above 100,000 or at least $T/1951$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i$. | [One power](../../lean/Obstructions.lean#L156) |
-| For each sufficiently large odd two-power failure $n$, either at least 1,658 Wieferich primes or at least $cT^{4/3}$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i-2^j$. The constant $c>0$ is absolute. | [Two powers](../../lean/Obstructions.lean#L525) |
+| For each sufficiently large odd two-power failure $n$, either at least 1,821 Wieferich primes or at least $cT^{4/3}$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i-2^j$. The constant $c>0$ is absolute. | [Two powers](../../lean/Obstructions.lean#L577) |
 | For each sufficiently large odd two-power failure $n$, either at least 45 Wieferich primes above 100,000 or at least $T^{4/3}/49$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i-2^j$. | [Witnesses](../../lean/WitnessCost.lean#L567) |
 | With one exponent class modulo the order for each of finitely many odd primes, at most $K$ of them Wieferich, every noncover misses at least $1/(4096(K+1)2^K)$ of each period. | [Gap](../../lean/BoundedCovers.lean#L351) |
-| For each $k,K$, a finite test decides whether a cover of sums of $k+1$ powers exists with at most $K$ Wieferich primes. Its full search is impractically large. | [Decision procedure](../../lean/BoundedCovers.lean#L616) |
+| For a minimal cover of sums of $k+1$ powers with at most $K$ Wieferich primes, the least common multiple $D$ of the orders satisfies $2^{123}D\le 2^K$, and $2^{1446}D\le 2^K$ if $k\ge 1$. | [Period bound](../../lean/CoverPeriods.lean#L615) |
+| A cover of sums of $k+1$ powers requires more than $23^{k-6106}$ Wieferich primes when $k\ge6106$. | [Growth](../../lean/Covers.lean#L1836) |
+| For odd $n$, a cover with common target $n$ and at most $K$ Wieferich primes exists exactly when an infinite progression of failures starts at $n$ with a positive step divisible by the squares of at most $K$ Wieferich primes. | [Residue classes](../../lean/CoverPeriods.lean#L983) |
+| For each $k,K$, a finite test decides whether a cover of sums of $k+1$ powers exists with at most $K$ Wieferich primes. Its full search is impractically large. | [Decision procedure](../../lean/CoverPeriods.lean#L896) |
 | A uniform positive gap for finite exponent classes exists iff for some $d>0$ and arbitrarily large $L$ there is an interval of length $L$ starting at or above $2^L$ where each odd $n$ has at least $dL$ exponents from 1 to $L$ surviving the sieve through order $L$. | [Exact quantifiers](../../lean/Sift.lean#L241) |
-| An infinite progression of two-power failures with odd first term and positive step has step greater than $10^{16573}$. | [Progressions](../../lean/Diagonals.lean#L444) |
+| An infinite progression of two-power failures with odd first term and positive step has step greater than $10^{18203}$. | [Progressions](../../lean/Diagonals.lean#L736) |
 | For each $K>0$ there is a threshold $T$. In any two-power cover the Wieferich primes other than 1093 and 3511 include one of order below $T$ or more than $K\lfloor t^{1/3}\rfloor/(1+4\log t)$ of the same order $t\ge T$. | [Repeated orders](../../lean/OrderFront.lean#L1796) |
 | Modulo $p^2$, $m$ points and $n$ lines $y=ax+b$ have at most $m+n+10(mn)^{2/3}$ incidences if the points and the parameter pairs each project injectively modulo $p$. | [Incidences](../../lean/PrimeIncidence.lean#L510) |
 | For a nonzero target modulo $p^2$, the number $H$ of hits in two translated exponent intervals of length $s$ satisfies $H^3\le16000s^2$ when $2s$ is at most the order modulo $p$. No uniform constant works for target zero. | [Intervals](../../lean/PrimeIncidence.lean#L1071) · [Zero](../../lean/PrimeIncidence.lean#L1183) |
@@ -27,7 +30,7 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 
 The incidence argument adapts [Lewko’s polynomial method](https://arxiv.org/abs/2609.27023v3). [Prime-field estimates](../../lean/Stepanov.lean#L710) and [lifts](../../lean/LiftSlope.lean#L794) bound hits when the exponents repeat modulo the order at $p$.
 
-[Prime-square witnesses](../../lean/Witnesses.lean) · [Small orders](../../lean/SmallOrders.lean) · [Residue grids](../../lean/Grids.lean) · [Stepanov bound](../../lean/Stepanov.lean#L1312) · [Moments](../../lean/Moments.lean)
+[Prime-square witnesses](../../lean/Witnesses.lean) · [Small orders](../../lean/SmallOrders.lean) · [Residue grids](../../lean/Grids.lean) · [Stepanov bound](../../lean/Stepanov.lean#L1349) · [Moments](../../lean/Moments.lean)
 
 `HercherBound` is an explicit hypothesis. The eventual one-power and two-power statements still require a proof or counterexample.
 

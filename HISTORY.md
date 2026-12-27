@@ -2,7 +2,7 @@
 
 ## 27 December 2026 — Erdős 11 research
 
-[PR 16](https://github.com/melanishrestha/Open-Math/pull/16) and [PR 17](https://github.com/melanishrestha/Open-Math/pull/17) strengthened the order and covering bounds. [PR 18](https://github.com/melanishrestha/Open-Math/pull/18) and [PR 19](https://github.com/melanishrestha/Open-Math/pull/19) used incidence bounds to count [prime-square witnesses](lean/WitnessCost.lean) for individual failures.
+[PR 16](https://github.com/melanishrestha/Open-Math/pull/16) and [PR 17](https://github.com/melanishrestha/Open-Math/pull/17) strengthened the order and covering bounds. [PR 18](https://github.com/melanishrestha/Open-Math/pull/18) and [PR 19](https://github.com/melanishrestha/Open-Math/pull/19) used incidence bounds to count [prime-square witnesses](lean/WitnessCost.lean) for individual failures. [PR 20](https://github.com/melanishrestha/Open-Math/pull/20) added a finite cover test under a Wieferich-prime cap. [Period bounds](lean/CoverPeriods.lean) narrow the search.
 
 ## 27 December 2026 — Collection and verification
 
