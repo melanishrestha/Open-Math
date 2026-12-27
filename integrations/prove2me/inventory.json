@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "results": [
+    {
+      "id": "squarefree-shifts",
+      "title": "Density of failures for squarefree shifts",
+      "status": "lean_complete",
+      "source": "https://github.com/melanishrestha/Open-Math/blob/main/results/squarefree-shifts/README.md",
+      "scope": "Natural density equals the supremum of the densities of periodic subsets.",
+      "catalogue": [
+        "squarefree-shifts"
+      ],
+      "formalization": "https://github.com/melanishrestha/Open-Math/blob/main/lean/Patterns.lean",
+      "declaration": "Erdos11.failure_density",
+      "proof": "https://github.com/melanishrestha/Open-Math/blob/main/lean/Patterns.lean"
+    },
+    {
+      "id": "ordered-local-lemma",
+      "title": "Ordered local lemma for weighted scores",
+      "status": "lean_complete",
+      "source": "https://github.com/melanishrestha/Open-Math/blob/main/results/ordered-local-lemma/README.md",
+      "scope": "The local product and ordered mean hypotheses give a quantitative success bound.",
+      "catalogue": [
+        "ordered-local-lemma"
+      ],
+      "formalization": "https://github.com/melanishrestha/Open-Math/blob/main/lean/Events.lean",
+      "declaration": "Erdos11.Ordered.ordered_local_lemma",
+      "proof": "https://github.com/melanishrestha/Open-Math/blob/main/lean/Events.lean"
+    },
+    {
+      "id": "erdos-11",
+      "title": "Erdős Problem 11",
+      "status": "open",
+      "source": "https://www.erdosproblems.com/11",
+      "scope": "Eventual representation of every odd integer by a squarefree summand and one power of two.",
+      "catalogue": [
+        "erdos-11"
+      ],
+      "formalization": "https://github.com/melanishrestha/Open-Math/blob/main/lean/Erdos11.lean",
+      "declaration": "Erdos11.erdos_11"
+    }
+  ]
+}

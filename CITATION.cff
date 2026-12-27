@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Cite the result, its Lean source and the commit used for verification. Credit the named contributors and the original problem source."
+type: software
+title: "Open-Math"
+authors:
+  - name: "Open-Math contributors"
+repository-code: "https://github.com/melanishrestha/Open-Math"
+url: "https://github.com/melanishrestha/Open-Math"
+keywords:
+  - mathematical conjectures
+  - combinatorics
+  - number theory
+  - Lean 4
+  - formal verification
+license: MIT

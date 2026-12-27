@@ -1,0 +1,491 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+import zlib
+
+from build_site import Builder, Document, Result, landing_lean_status, pandoc, read_markdown
+from build_site import DEFAULT_URL, REPOSITORY, ExternalCredit, catalogue_scope, SCOPE_NOTES
+from build_site import nodes, pandoc_pool, parse_markdown, prepare_math, source_dates
+from check_readme_verification import parse_results
+from check_site import Page, search_metadata
+
+
+def doc(name, markdown):
+    ast = read_markdown([], text=markdown)
+    return Document(name, '', ast, name, '')
+
+
+class StatusChecks(unittest.TestCase):
+    def builder(self, partial_status='partial', rows=None, written_rows=''):
+        b = Builder(Path('/tmp/site-status-test'), 'https://example.test/', 1)
+        if rows is None:
+            rows = '| Erdős Problem 11 | Partial: components checked | Checked components with remaining bridges open. |'
+        b.documents = {
+            'docs/lean-status.md': doc('docs/lean-status.md', '''| Note | Status | Scope |
+| --- | --- | --- |
+| Squarefree shifts | Complete | Stated result. |
+''' + rows),
+            'docs/lean-status-written.md': doc('docs/lean-status-written.md', '''| Note | Status | Scope |
+| --- | --- | --- |
+''' + written_rows),
+            'README.md': doc('README.md', '''| Problem | Lean verification status | Problem | Lean verification status |
+| --- | --- | --- | --- |
+| **1.** [Squarefree shifts](results/squarefree-shifts/) | ✅ | | |
+'''),
+        }
+        results = {
+            'squarefree-shifts': Result('squarefree-shifts', 'Squarefree shifts', 'Number theory', 'full', 'Result'),
+            'erdos-11': Result('erdos-11', 'Erdős', 'Number theory', partial_status, 'Restricted classes', scope='partial'),
+        }
+        return b, results
+
+    def test_partial_math_with_partial_lean_stays_partial_math(self):
+        b, results = self.builder()
+        b.check_authoritative_statuses(results)
+        self.assertEqual(results['erdos-11'].status, 'partial')
+        self.assertEqual(results['erdos-11'].scope, 'partial')
+        self.assertIn('remaining bridges', results['erdos-11'].checked_scope)
+
+    def test_partial_math_with_full_formalization_does_not_promote_scope(self):
+        b, results = self.builder('full', '| Erdős Problem 11 | Complete | Restricted statement only. |')
+        b.check_authoritative_statuses(results)
+        self.assertEqual(results['erdos-11'].scope, 'partial')
+
+    def test_full_supplement_needs_a_lean_receipt_but_has_no_rank(self):
+        name = 'Ordered local lemma'
+        b, results = self.builder(rows=f'| {name} | Complete | Restricted case. |')
+        del results['erdos-11']
+        results['ordered-local-lemma'] = Result('ordered-local-lemma', name, 'Number theory', 'full', 'Auxiliary case', scope='supplement')
+        b.check_authoritative_statuses(results)
+        self.assertEqual(results['ordered-local-lemma'].checked_scope, 'Restricted case.')
+        without_receipt, _ = self.builder(rows='')
+        with self.assertRaisesRegex(ValueError, 'summary mismatch'):
+            without_receipt.check_authoritative_statuses(results)
+        results['ordered-local-lemma'].scope = 'result'
+        with self.assertRaisesRegex(ValueError, 'README result table'):
+            b.check_authoritative_statuses(results)
+
+    def test_partial_formalization_requires_authoritative_receipt(self):
+        b, results = self.builder(rows='')
+        with self.assertRaisesRegex(ValueError, 'summary mismatch'):
+            b.check_authoritative_statuses(results)
+
+    def test_unformalized_partial_math_retains_legacy_support(self):
+        b, results = self.builder('none', '')
+        b.check_authoritative_statuses(results)
+
+    def test_independent_status_disagreement_still_fails(self):
+        for status in ('none', 'full'):
+            with self.subTest(status=status):
+                b, results = self.builder(status)
+                with self.assertRaisesRegex(ValueError, 'Stale catalogue status'):
+                    b.check_authoritative_statuses(results)
+
+    def test_unknown_or_duplicate_summary_labels_fail(self):
+        for rows, error in [
+            ('| Unmapped result | Partial | Components |', 'Map the Lean summary label'),
+            ('| Erdős Problem 11 | Partial | A |\n| Erdős Problem 11 | Partial | B |', 'Duplicate authoritative'),
+        ]:
+            with self.subTest(rows=rows):
+                b, results = self.builder(rows=rows)
+                with self.assertRaisesRegex(ValueError, error):
+                    b.check_authoritative_statuses(results)
+
+    def test_not_formalized_rows_live_on_the_written_page(self):
+        b, results = self.builder('none', '', '| Erdős Problem 11 | Not formalized | Written proof only. |')
+        b.check_authoritative_statuses(results)
+        self.assertEqual(results['erdos-11'].checked_scope, 'Written proof only.')
+        for rows, written_rows, error in [
+            ('| Erdős Problem 11 | Not formalized | A |', '', 'Move the .* to docs/lean-status-written.md'),
+            ('', '| Erdős Problem 11 | Partial | A |', 'Move the .* to docs/lean-status.md'),
+        ]:
+            with self.subTest(rows=rows, written_rows=written_rows):
+                b, results = self.builder('none', rows, written_rows)
+                with self.assertRaisesRegex(ValueError, error):
+                    b.check_authoritative_statuses(results)
+
+    def test_a_slug_on_both_pages_or_neither_fails(self):
+        b, results = self.builder('partial', written_rows='| Erdős Problem 11 | Not formalized | B |')
+        with self.assertRaisesRegex(ValueError, 'Duplicate authoritative'):
+            b.check_authoritative_statuses(results)
+        b, results = self.builder('none', '', '')
+        results['erdos-11'].scope = 'result'
+        with self.assertRaisesRegex(ValueError, 'summary mismatch'):
+            b.check_authoritative_statuses(results)
+        b, results = self.builder()
+        del b.documents['docs/lean-status-written.md']
+        with self.assertRaisesRegex(ValueError, 'Missing Lean status page'):
+            b.check_authoritative_statuses(results)
+
+    @patch.dict("build_site.UNRANKED_SCOPES", {"priority-example": "priority"})
+    def test_priority_and_later_work_are_unranked(self):
+        b, results = self.builder()
+        slug = 'priority-example'
+        results[slug] = Result(slug, 'Example', 'Number theory', 'none', 'Claim', scope=catalogue_scope(slug))
+        self.assertIn('earlier public proof claim', SCOPE_NOTES[results[slug].scope])
+        partial = results['erdos-11']
+        partial.scope = catalogue_scope(partial.slug, partial_category='Earlier partial results')
+        self.assertNotIn('open problem', SCOPE_NOTES[partial.scope])
+        b.check_authoritative_statuses(results)
+        self.assertEqual(partial.status, 'partial')
+        self.assertEqual(results[slug].status, 'none')
+
+    def test_landing_status_is_explicit(self):
+        self.assertEqual(landing_lean_status('**Lean status:** partial. See checked scope.'), 'partial')
+        self.assertEqual(landing_lean_status('pending Lean formalization'), 'none')
+        for text in ['Some components exist.', '**Lean status:** maybe. No Lean formalization.']:
+            with self.assertRaises(ValueError):
+                landing_lean_status(text)
+
+
+class RankedReadme(unittest.TestCase):
+    markdown = """## Results
+
+| Problem | Lean verification status | Problem | Lean verification status |
+| --- | --- | --- | --- |
+| **1.** [A](results/a/) | ✅ | **3.** [C](results/c/) | ⬜ |
+| **2.** [B](results/b/) | 🟡 | | |
+"""
+
+    def test_column_major_rank_order_with_odd_count(self):
+        expected = [(1, "a", "✅"), (2, "b", "🟡"), (3, "c", "⬜")]
+        b = Builder(Path('/tmp/ranked-readme-test'), 'https://example.test/', 1)
+        b.documents = {"README.md": doc("README.md", self.markdown)}
+        self.assertEqual(b.readme_result_entries(), expected)
+        self.assertEqual(parse_results("\n" + self.markdown), expected)
+
+    def test_canonical_ranked_result_link(self):
+        url = "https://github.com/melanishrestha/Open-Math/blob/main/results/a/README.md"
+        markdown = self.markdown.replace("(results/a/)", f"({url})")
+        expected = parse_results("\n" + self.markdown)
+        self.assertEqual(parse_results("\n" + markdown), expected)
+        b = Builder(Path('/tmp/ranked-readme-test'), 'https://example.test/', 1)
+        b.documents = {"README.md": doc("README.md", markdown)}
+        self.assertEqual(b.readme_result_entries(), expected)
+        invalid = (url.replace("/main/", "/research/"), url.replace("github.com", "example.com"),
+                   url.replace("README.md", "PROOF.md"))
+        for href in invalid:
+            with self.subTest(href=href), self.assertRaises(ValueError):
+                parse_results("\n" + markdown.replace(url, href))
+        with self.assertRaisesRegex(ValueError, "Duplicate README result"):
+            parse_results("\n" + markdown.replace("results/b/", "results/a/"))
+
+    def test_reject_selected_results_section(self):
+        for heading in ("## Selected results", "### Selected Results"):
+            with self.subTest(heading=heading), self.assertRaisesRegex(ValueError, "Selected results"):
+                parse_results(f"{heading}\n\n- [A](results/a/)\n\n{self.markdown}")
+
+    def test_partial_guide_preserves_unranked_order_after_ranked_pairs(self):
+        b = Builder(Path('/tmp/ranked-readme-test'), 'https://example.test/', 1)
+        b.documents = {
+            "README.md": doc("README.md", self.markdown + "\n[Credit](results/d/)"),
+            "docs/partial-results.md": doc("docs/partial-results.md", """
+- [First](../results/e/PROOF.md)
+- [Already ranked](../results/b/)
+- [Second](../results/d/)
+- [First again](../results/e/)
+"""),
+        }
+        self.assertEqual(b.catalogue_order(["a", "b", "c", "d", "e", "f"]),
+                         ["a", "b", "c", "e", "d", "f"])
+
+    @staticmethod
+    def two_tables(ranks, cut):
+        def table(entries):
+            left = (len(entries) + 1) // 2
+            rows = []
+            for i in range(left):
+                a = entries[i]
+                b = entries[left + i] if left + i < len(entries) else None
+                rows.append(f"| **{a[0]}.** [{a[1]}](results/{a[1]}/) | ✅ | "
+                            + (f"**{b[0]}.** [{b[1]}](results/{b[1]}/) | ⬜ |" if b else " | |"))
+            return ("| Problem | Lean verification status | Problem | Lean verification status |\n"
+                    "| --- | --- | --- | --- |\n" + "\n".join(rows) + "\n")
+        entries = [(rank, f"r{i}") for i, rank in enumerate(ranks)]
+        return ("## Results\n\n" + table(entries[:cut]) + "\n<details>\n<summary>More</summary>\n\n"
+                + table(entries[cut:]) + "\n</details>\n")
+
+    def test_visible_table_then_dropdown_in_reading_order(self):
+        ranks = list(range(1, 61))
+        markdown = self.two_tables(ranks, 50)
+        b = Builder(Path('/tmp/ranked-readme-test'), 'https://example.test/', 1)
+        b.documents = {"README.md": doc("README.md", markdown)}
+        self.assertEqual([slug for _, slug, _ in b.readme_result_entries()], [f"r{i}" for i in range(60)])
+        self.assertEqual([slug for _, slug, _ in parse_results("\n" + markdown)], [f"r{i}" for i in range(60)])
+        with self.assertRaisesRegex(ValueError, "first 50 entries"):
+            parse_results("\n" + self.two_tables(ranks, 52))
+
+    def test_tied_rank_fails_within_and_between_tables(self):
+        for ranks in (
+            [1, 1] + list(range(3, 61)),
+            list(range(1, 51)) + [50] + list(range(52, 61)),
+        ):
+            with self.subTest(ranks=ranks):
+                markdown = self.two_tables(ranks, 50)
+                b = Builder(Path('/tmp/ranked-readme-test'), 'https://example.test/', 1)
+                b.documents = {"README.md": doc("README.md", markdown)}
+                with self.assertRaisesRegex(ValueError, "Invalid.* rank"):
+                    b.readme_result_entries()
+                with self.assertRaisesRegex(ValueError, "Invalid.* rank"):
+                    parse_results("\n" + markdown)
+
+    def test_invalid_rank_duplicate_and_missing_pair(self):
+        for markdown in [
+            self.markdown.replace("**3.**", "**4.**"),
+            self.markdown.replace("results/c/", "results/a/"),
+            self.markdown.replace("**2.** [B](results/b/) | 🟡", " | "),
+            self.markdown.replace("⬜", "Not formalized"),
+        ]:
+            with self.subTest(markdown=markdown):
+                b = Builder(Path('/tmp/ranked-readme-test'), 'https://example.test/', 1)
+                b.documents = {"README.md": doc("README.md", markdown)}
+                with self.assertRaises(ValueError):
+                    b.readme_result_entries()
+                with self.assertRaises(ValueError):
+                    parse_results("\n" + markdown)
+
+
+class LinkResolution(unittest.TestCase):
+    def test_source_files_preserve_case_and_site_links_preserve_prefix(self):
+        b = Builder(Path('/tmp/link-test'), DEFAULT_URL, 1)
+        page = 'results/erdos-11/README.md'
+        b.documents[page] = Document(page, b.route_for(page), {}, 'Example', '')
+        self.assertEqual(b.resolve_link('../results/erdos-11/', 'docs/verification.md'),
+                         '/Open-Math/results/erdos-11/')
+        self.assertEqual(b.resolve_link('../../lean/Patterns.lean#L1', page),
+                         f'{REPOSITORY}/blob/main/lean/Patterns.lean#L1')
+        for link in ('../../../', '/%2E%2E/file.md'):
+            with self.subTest(link=link), self.assertRaisesRegex(ValueError, "escapes repository"):
+                b.resolve_link(link, page)
+
+    def test_canonical_result_links_in_catalogue(self):
+        href = "https://github.com/melanishrestha/Open-Math/blob/main/results/example/README.md"
+        link = {"t": "Link", "c": [[], [], [href, ""]]}
+        for source in ("", "docs/partial-results.md"):
+            self.assertEqual(Builder.result_slug(link, source), "example")
+        link["c"][2][0] = href.replace("/blob/main/", "/blob/research/")
+        self.assertIsNone(Builder.result_slug(link))
+
+    def test_repository_root_directory_links_use_site_home(self):
+        builder = Builder(Path('/tmp/site-link-test'), 'https://example.test/collection/', 1)
+        builder.documents = {
+            'README.md': Document('README.md', '', {}, 'Home', ''),
+        }
+        for source, href in (
+            ('README.md', './'),
+            ('docs/guide.md', '../'),
+            ('results/example/README.md', '../../'),
+            ('docs/guide.md', '/'),
+        ):
+            with self.subTest(source=source, href=href):
+                self.assertEqual(
+                    builder.resolve_link(href + '?view=all#results', source),
+                    '/collection/?view=all#results',
+                )
+
+
+class PageValidation(unittest.TestCase):
+    def test_open_math_metadata_and_attribution(self):
+        credit = ExternalCredit("Contributor", "https://example.test/contribution")
+        with TemporaryDirectory() as folder, patch.dict("build_site.EXTERNAL_CREDIT", {"example": credit}):
+            b = Builder(Path(folder), DEFAULT_URL, 1)
+            page = doc("results/example/README.md", "# Example\n\nText with $2^n$.")
+            page.route = b.route_for(page.source)
+            b.documents[page.source] = page
+            b.groups["example"] = [page]
+            b.result_map["example"] = Result("example", "Example", "Number theory", "full", "Summary", scope="partial")
+            b.build_document(page)
+            output = Page(Path(folder) / "results/example/index.html")
+            self.assertEqual(output.canonicals, [DEFAULT_URL + "results/example/"])
+            self.assertEqual(output.meta["og:site_name"], "Open-Math")
+            self.assertEqual(output.math_count, 1)
+            self.assertEqual(output.statuses, ["full"])
+            self.assertTrue(output.has_scope)
+            self.assertIn(credit.name, output.json_ld[0]["creditText"])
+            self.assertIn(credit.name, output.credit)
+            self.assertIn(credit.url, output.links)
+            self.assertIn(REPOSITORY + "/blob/main/results/example/README.md", output.links)
+
+    def test_only_plain_formulas_skip_the_normal_parser(self):
+        def formula(body):
+            return ('<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML">'
+                    f'<semantics>{body}</semantics></math>')
+
+        plain = formula('<mrow><mi>A</mi><mo>+</mo><mn>1</mn></mrow>'
+                        '<annotation encoding="application/x-tex">A+1</annotation>')
+        content = (plain + formula('<mi id="term">T</mi>') +
+                   formula('<mi href="#term">T</mi>') +
+                   formula('<a id="eq" href="missing.html">source</a>') +
+                   '<script type="application/ld+json">{"name":"Equation"}</script>'
+                   '<a href="#eq">Equation</a>')
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "index.html"
+            path.write_text(content, encoding="utf-8")
+            page = Page(path)
+        self.assertEqual(page.math_count, 4)
+        self.assertEqual(page.ids, ["term", "eq"])
+        self.assertEqual(page.links, ["#term", "missing.html", "#eq"])
+        self.assertEqual(page.json_ld, [{"name": "Equation"}])
+
+    def test_search_metadata_handles_escapes_and_other_json_layouts(self):
+        fields = {"slug": "first", "scope": "partial", "status": "none"}
+        second = dict(fields, slug="second", status="full")
+        rows = [dict(fields, search='},{"slug":"second"} π'), dict(second, search="x")]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "search.json"
+            for data in (json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + "\n",
+                         json.dumps(rows, indent=2)):
+                path.write_text(data, encoding="utf-8")
+                self.assertEqual(search_metadata(path), [fields, second])
+            path.write_text('[{"slug":"oops",}]\n')
+            with self.assertRaises(json.JSONDecodeError):
+                search_metadata(path)
+
+
+class BatchConversion(unittest.TestCase):
+    def test_each_document_keeps_cli_defaults_and_independent_identifiers(self):
+        table = "| Left | Right |\n| --- | --- |\n| " + "a" * 36 + " | " + "b" * 33 + " |\n"
+        with pandoc_pool(1) as convert:
+            if convert is None:
+                self.skipTest("Pandoc built without Lua")
+            for text in ("# Égalité\n\n" + table, "# Égalité\n\n$1+2$", "", "# Égalité"):
+                expected = read_markdown([], text=text)
+                actual = parse_markdown(convert("read", text.encode()))
+                self.assertEqual(actual, expected)
+                data = json.dumps(actual)
+                html = pandoc(["--from", "json", "--to", "html5", "--mathml", "--wrap=none"], text=data)
+                self.assertEqual(convert("render", data.encode()), html)
+
+    def test_worker_fails_on_unrenderable_math(self):
+        ast = read_markdown([], text=r"$\unsupportedtestcommand{x}$")
+        with TemporaryDirectory() as folder:
+            for _ in range(2):
+                with pandoc_pool(1, Path(folder)) as convert:
+                    if convert is None:
+                        self.skipTest("Pandoc built without Lua")
+                    with self.assertRaisesRegex(RuntimeError, "could not be rendered as MathML"):
+                        convert("render", json.dumps(ast).encode())
+
+    def test_cache_reuses_whole_entries_only(self):
+        source = "# Égalité\n\n$1+2$\n".encode()
+        with TemporaryDirectory() as folder:
+            def run():
+                with pandoc_pool(1, Path(folder)) as convert:
+                    if convert is None:
+                        self.skipTest("Pandoc built without Lua")
+                    return convert("read", source)
+
+            expected = run()
+            entry, = Path(folder).glob("??/*")
+            whole = entry.read_bytes()
+            for damaged in (whole[:-5], b"", zlib.compress(b"\xff")):
+                entry.write_bytes(damaged)
+                self.assertEqual(run(), expected)
+                self.assertEqual(entry.read_bytes(), whole)
+            entry.write_bytes(zlib.compress(b"cached"))
+            self.assertEqual(run(), "cached\n")
+            with patch("build_site.READER", "markdown"):
+                self.assertNotEqual(run(), "cached\n")
+            os.utime(entry, (0, 0))
+            with patch("build_site.READER", "markdown"):
+                run()
+            self.assertFalse(entry.exists())
+
+    def test_build_accepts_a_single_argument_pool(self):
+        class Started(Exception):
+            pass
+
+        def pool(count):
+            raise Started
+
+        with TemporaryDirectory() as folder, patch("build_site.pandoc_pool", pool):
+            with self.assertRaises(Started):
+                Builder(Path(folder) / "site", "https://example.test/", 1).build()
+
+
+class NodeOrder(unittest.TestCase):
+    def test_document_order_follows_edits_to_the_yielded_node(self):
+        tree = [{"t": "A", "c": [1, {"t": "B"}, [{"t": "C", "c": "x"}]]}, {"t": "D", "c": [{"t": "E"}]}]
+        seen = []
+        for node in nodes(tree):
+            seen.append(node["t"])
+            if node["t"] == "D":
+                node["c"] = [{"t": "F"}]
+        self.assertEqual(seen, ["A", "B", "C", "D", "F"])
+
+
+class SourceDates(unittest.TestCase):
+    def test_dates_match_git_log_across_merges(self):
+        with TemporaryDirectory() as folder, patch("build_site.ROOT", Path(folder)):
+            commits = iter(range(1, 9))
+
+            def git(*args):
+                date = f"2026-01-0{next(commits)}T00:00:00Z" if args[0] == "commit" else "2026-01-01T00:00:00Z"
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", *args],
+                    cwd=folder, text=True, env={**os.environ, "GIT_COMMITTER_DATE": date}).strip()
+
+            git("init", "-q", "-b", "main")
+            for name in ("stable.md", "feature.md"):
+                (Path(folder) / name).write_text("original")
+            git("add", ".")
+            git("commit", "-qm", "initial")
+            git("checkout", "-qb", "other")
+            (Path(folder) / "feature.md").write_text("branch")
+            (Path(folder) / "both.md").write_text("branch")
+            git("add", ".")
+            git("commit", "-qm", "feature")
+            git("checkout", "-q", "main")
+            (Path(folder) / "main.md").write_text("main")
+            git("add", ".")
+            git("commit", "-qm", "main")
+
+            git("merge", "--no-ff", "--no-commit", "other")
+            (Path(folder) / "both.md").write_text("merged")
+            git("commit", "-qam", "merge")
+            names = {"stable.md", "feature.md", "main.md", "both.md"}
+            dates = source_dates(names | {"untracked.md"})
+            self.assertEqual(dates, {name: git("log", "-1", "--format=%cI", "--", name) for name in names})
+            self.assertEqual(len(set(dates.values())), 4)
+
+
+class MathRendering(unittest.TestCase):
+    def test_github_math_also_renders_as_mathml(self):
+        ast = read_markdown([], text=r"""Write $`|r|_N=\min(r\bmod N,(-r)\bmod N)`$.
+
+```math
+\|v\|_2\le B
+```
+""")
+        rendered = pandoc(['--from', 'json', '--to', 'html5', '--mathml'], text=json.dumps(ast))
+        self.assertIn('<math display="inline"', rendered)
+        self.assertIn('<math display="block"', rendered)
+        self.assertIn(r'>|r|_N=\min(r\bmod N,(-r)\bmod N)</annotation>', rendered)
+        self.assertIn(r'>\|v\|_2\le B</annotation>', rendered)
+
+    def test_old_font_groups_and_big_delimiters_render(self):
+        for source, expected in (
+            (r"{\rm Var}({\bf d})", r"{\mathrm{Var}}({\mathbf{d}})"),
+            (r"{\bf1}_{a\ne b}", r"{\mathbf{1}}_{a\ne b}"),
+            (r"{\cal N}(0,1)", r"{\mathcal{N}}(0,1)"),
+            (r"\Bigl(\sum_i d_i\Bigr)^2", r"\Big(\sum_i d_i\Bigr)^2"),
+            (r"{\calculus x}\Bigl.", r"{\calculus x}\Bigl."),
+        ):
+            self.assertEqual(prepare_math(source), expected)
+        ast = read_markdown([], text=r"$`{\bf1}_A \le \Bigl|{\cal N}\Bigr|`$")
+        with self.assertRaisesRegex(RuntimeError, "could not be rendered as MathML"):
+            pandoc(["--from", "json", "--to", "html5", "--mathml"], text=json.dumps(ast))
+        page = doc("results/demo/PROOF.md", "# Demo\n\n$`{\\bf1}_A \\le \\Bigl|{\\cal N}\\Bigr|`$\n")
+        b = Builder(Path("/tmp/site-math-test"), "https://example.test/", 1)
+        b.documents = {page.source: page}
+        rendered, _ = b.render_blocks(page.ast["blocks"], page.source, strip_title=True)
+        for part in ("<mn>𝟏</mn>", "<mi>𝒩</mi>", 'minsize="1.8"'):
+            self.assertIn(part, rendered)
+
+
+if __name__ == '__main__':
+    unittest.main()
