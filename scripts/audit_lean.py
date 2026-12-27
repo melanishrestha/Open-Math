@@ -1,0 +1,87 @@
+"""Compare the compiled module inventory with Lean's transitive axiom reports."""
+from collections import Counter
+from pathlib import Path
+import re
+import sys
+import tomllib
+
+
+ALLOWED = frozenset({'propext', 'Classical.choice', 'Quot.sound'})
+# Lean generates these while compiling definitions. Inventory.lean still checks
+# their transitive dependencies, as it does for every private helper and definition.
+GENERATED = {
+    ('Cover', 'Erdos11.ExponentCover._proof_1'),
+    ('Saturation', 'Erdos11.squareOrder._proof_1'),
+    ('Gap', 'Erdos11.gap.eq_1'),
+}
+REPORT = re.compile(
+    r"^'([^'\n]+)' (?:depends on axioms: \[([^\]\n]+)\]|does not depend on any axioms)$")
+
+
+def inventory(lines, targets, generated=GENERATED):
+    """Identify exported theorems from the environment, independent of source layout."""
+    names = {}
+    compiler = set()
+    for line in lines.splitlines():
+        match line.split():
+            case ['module', mod] if mod in targets and mod not in names:
+                names[mod] = []
+            case ['theorem', mod, name] if mod in names:
+                key = mod, name
+                if key in generated and key not in compiler:
+                    compiler.add(key)
+                elif key in generated:
+                    raise ValueError(f'duplicate generated theorem {key}')
+                else:
+                    names[mod].append(name)
+            case _:
+                raise ValueError(f'invalid inventory entry {line!r}')
+    if set(names) != set(targets) or compiler != generated:
+        raise ValueError(f'incomplete inventory, modules {set(targets)-set(names)}, generated {generated-compiler}')
+    return names
+
+
+def audit(names, reports):
+    declarations = Counter(names)
+    if not declarations or any(value != 1 for value in declarations.values()):
+        raise ValueError('missing or duplicate declarations')
+    found = Counter()
+    for line in reports.splitlines():
+        if not line.startswith("'"):
+            continue
+        match = REPORT.fullmatch(line)
+        if match is None:
+            raise ValueError(f'unrecognized axiom report {line!r}')
+        name, body = match.groups()
+        deps = body.split(', ') if body else []
+        if not set(deps) <= ALLOWED or len(set(deps)) != len(deps):
+            raise ValueError(f'unapproved dependencies for {name} in {deps}')
+        found[name] += 1
+    if declarations != found:
+        raise ValueError(f'axiom report mismatch, missing {declarations-found}, extra {found-declarations}')
+    return len(names)
+
+
+def main(root, reports):
+    sources = {p.relative_to(root) for p in root.rglob('*.lean') if '.lake' not in p.parts}
+    manifest = tomllib.loads((root / 'lakefile.toml').read_text())
+    targets = manifest['defaultTargets']
+    if (sources != {Path(name + '.lean') for name in targets}
+            or len(targets) != len(sources)
+            or set(targets) != {lib['name'] for lib in manifest['lean_lib']}):
+        sys.exit(f'Update audit for modules {sources}')
+    try:
+        declarations = inventory((reports / 'inventory.txt').read_text(), targets)
+    except ValueError as exc:
+        sys.exit(f'Compiled inventory failed, {exc}')
+    total = 0
+    for mod in targets:
+        try:
+            total += audit(declarations[mod], (reports / mod).read_text())
+        except ValueError as exc:
+            sys.exit(f'{mod} failed axiom audit, {exc}')
+    print(f'Checked {total} public theorems across {len(sources)} Lean modules.')
+
+
+if __name__ == '__main__':
+    main(Path(__file__).resolve().parents[1] / 'lean', Path(sys.argv[1]))
