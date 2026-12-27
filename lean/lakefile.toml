@@ -1,6 +1,6 @@
 name = "erdos11"
 version = "0.1.0"
-defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Flex", "Fiber", "Patterns", "Joint", "Run", "Kernel", "Exact", "Roots", "Proth", "Blocks", "Late", "JointLate", "Transfer", "HighBits", "ZeroRoots", "Cost", "Thousand", "Density", "Natural", "Diagonal", "Third", "RefinedUpper", "RefinedLower"]
+defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Entropy", "Flex", "Support", "WordCover", "Fiber", "Patterns", "Joint", "Run", "Kernel", "Exact", "Roots", "Proth", "Blocks", "Late", "JointLate", "Transfer", "HighBits", "ZeroRoots", "Cost", "Thousand", "Density", "Natural", "Diagonal", "Slots", "Third", "RefinedUpper", "RefinedLower", "Deletion", "LowLabel", "Clipping"]
 
 [[require]]
 name = "mathlib"
@@ -32,7 +32,16 @@ name = "SmallOrders"
 name = "OrderCount"
 
 [[lean_lib]]
+name = "Entropy"
+
+[[lean_lib]]
 name = "Flex"
+
+[[lean_lib]]
+name = "Support"
+
+[[lean_lib]]
+name = "WordCover"
 
 [[lean_lib]]
 name = "Fiber"
@@ -92,6 +101,9 @@ name = "Natural"
 name = "Diagonal"
 
 [[lean_lib]]
+name = "Slots"
+
+[[lean_lib]]
 name = "Third"
 
 [[lean_lib]]
@@ -99,3 +111,12 @@ name = "RefinedUpper"
 
 [[lean_lib]]
 name = "RefinedLower"
+
+[[lean_lib]]
+name = "Deletion"
+
+[[lean_lib]]
+name = "LowLabel"
+
+[[lean_lib]]
+name = "Clipping"
