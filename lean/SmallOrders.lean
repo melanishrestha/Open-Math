@@ -1,19 +1,7 @@
 module
 
-public import Gap
+public import Erdos11
 public import Mathlib.Tactic.Primality.Lucas
-
-/-!
-# A finite lower bound on the order at a Wieferich prime
-
-A checked tree of Lucas witnesses certifies a squarefree integer C. The
-kernel then checks (2^d − 1) ∣ d C throughout the stated range. At an odd
-Wieferich prime p, the order d modulo p² divides p − 1. Thus p cannot divide
-d and the divisibility would force p² ∣ C.
-
-The sorted tree is just a lookup device. Soundness requires no assumption
-about ordering, about the supplied factors or about an external computation.
--/
 
 @[expose] public section
 namespace Erdos11
@@ -94,7 +82,6 @@ private theorem dvd_of_allDivide {N D : ℕ} (h : allDivide N D = true)
       exact Nat.dvd_of_mod_eq_zero h.1
     · exact ih h.2 (by omega)
 
-
 private theorem order_lower_aux (t : PrimeTree) (D : ℕ) (hc : t.check t = true)
     (ha : allDivide t.value D = true) {p : ℕ} (hw : Wieferich p) :
     D < squareOrder p := by
@@ -111,8 +98,6 @@ private theorem order_lower_aux (t : PrimeTree) (D : ℕ) (hc : t.check t = true
   rw [pow_two] at hh
   exact Nat.squarefree_iff_prime_squarefree.mp (tree_squarefree hc hc) p hw.1 hh
 
-
-/- The 2855 nodes include the auxiliary primes used in Lucas tests. -/
 set_option maxHeartbeats 10000000 in
 set_option maxRecDepth 12000 in
 private noncomputable def candidates : PrimeTree :=
@@ -3796,3 +3781,4 @@ theorem wieferich_order_lower {p : ℕ} (hw : Wieferich p) : 363 < squareOrder p
 #print axioms wieferich_order_lower
 
 end Erdos11
+end
