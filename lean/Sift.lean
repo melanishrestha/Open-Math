@@ -48,6 +48,38 @@ theorem hitClass_prefix {L p C : ℕ} (h : 0 < squareOrder p)
     exact_mod_cast hu
   linarith only [ht]
 
+theorem sieve_remainder {d : ℚ} {A P S : Finset ℕ} {L C : ℕ} {c : ℕ → ℕ}
+    (hd : 0 < d) (ha : OddPrimes A) (hp : OddPrimes P) (hg : d ≤ gap A c)
+    (hC : ∀ p ∈ P, squareOrder p ≤ C*L)
+    (hS : ∀ i < L, i ∈ S ∨ ∃ p ∈ P, i ≡ c p [MOD squareOrder p]) :
+    ((L:ℚ)-coverPeriod A)*d ≤
+      (S.card:ℚ) + ((C:ℚ)+1)*L*(∑ p ∈ P \ A, 1/(squareOrder p:ℚ)) := by
+  let D := coverPeriod A
+  have hD : 0 < D := coverPeriod_positive ha
+  have hd' : (0:ℚ) < D := by exact_mod_cast hD
+  have hbound := count_lift_range ha c hS
+  have small : ((L:ℚ)-D)*d ≤ (↑(missed A c).card : ℚ) * ↑(L/D) := by
+    have hmiss : d*(D:ℚ) ≤ (missed A c).card := (le_div_iff₀ hd').mp hg
+    have hbd : (L:ℚ)-D ≤ D * (↑(L/D):ℚ) := by
+      rw [sub_le_iff_le_add]
+      have ht := Nat.mod_add_div L D
+      have hr := Nat.mod_lt L hD
+      exact_mod_cast (by omega : L ≤ D*(L/D)+D)
+    calc
+      _ ≤ (D * (↑(L/D):ℚ))*d := mul_le_mul_of_nonneg_right hbd hd.le
+      _ = d*D*↑(L/D) := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right hmiss (by positivity)
+  have hcast : (↑(missed A c).card : ℚ) * ↑(L/D) ≤
+      S.card + (↑(∑ p ∈ P \ A, (hitClass L p (c p)).card) : ℚ) := by
+    exact_mod_cast hbound
+  refine (small.trans hcast).trans (add_le_add_right ?_ _)
+  rw [Nat.cast_sum,mul_sum]
+  exact sum_le_sum fun p ph => by
+    have hm := (mem_sdiff.mp ph).1
+    exact hitClass_prefix (squareOrder_pos (hp p hm).1 (hp p hm).2) (hC p hm) _
+
+#print axioms Erdos11.sieve_remainder
+
 theorem UniformGap.windows {d ε : ℚ} (g : UniformGap d) (hd : 0 < d) (he : 0 < ε)
     (C : ℕ) : ∀ᶠ L : ℕ in atTop, WindowGap (d-ε) L (C*L) := by
   let e := ε/2/((C:ℚ)+1)
@@ -58,46 +90,21 @@ theorem UniformGap.windows {d ε : ℚ} (g : UniformGap d) (hd : 0 < d) (he : 0 
   let A := (range (N+1)).filter (fun p => p.Prime ∧ Odd p)
   have ha : OddPrimes A := fun _ h => (mem_filter.mp h).2
   let D := coverPeriod A
-  have hD : 0 < D := coverPeriod_positive ha
-  have hd' : (0:ℚ) < D := by exact_mod_cast hD
   obtain ⟨l,hl⟩ := exists_nat_gt ((D:ℚ)*d/(ε/2))
   refine eventually_atTop.mpr ⟨l,?_⟩
   intro L hL P hp hC c S hS
-  have hbound := count_lift_range ha c hS
   have hl' : (D:ℚ)*d ≤ L*(ε/2) := by
     exact ((div_lt_iff₀ (by positivity : 0 < ε/2)).mp
       (hl.trans_le (by exact_mod_cast hL : (l:ℚ) ≤ L))).le
-  have small : ((L:ℚ)-D)*d ≤ (↑(missed A c).card : ℚ) * ↑(L/D) := by
-    have hmiss : d*(D:ℚ) ≤ (missed A c).card := (le_div_iff₀ hd').mp (g A ha c)
-    have hbd : (L:ℚ)-D ≤ D * (↑(L/D):ℚ) := by
-      rw [sub_le_iff_le_add]
-      have ht := Nat.mod_add_div L D
-      have hr := Nat.mod_lt L hD
-      exact_mod_cast (by omega : L ≤ D*(L/D)+D)
-    calc
-      _ ≤ (D * (↑(L/D):ℚ))*d := mul_le_mul_of_nonneg_right hbd hd.le
-      _ = d*D*↑(L/D) := by ring
-      _ ≤ _ := mul_le_mul_of_nonneg_right hmiss (by positivity)
-  have big : (↑(∑ p ∈ P \ A, (hitClass L p (c p)).card) : ℚ) ≤ L*(ε/2) := by
-    have htail := hN (P \ A) (fun p h => hp p (mem_sdiff.mp h).1) (by
-      intro p ph
-      obtain ⟨hm,hn⟩ := mem_sdiff.mp ph
-      exact lt_of_not_ge fun hu => hn (mem_filter.mpr ⟨mem_range.mpr (by omega), hp p hm⟩))
-    rw [Nat.cast_sum]
-    calc
-      _ ≤ ∑ p ∈ P \ A, ((C:ℚ)+1) * L * (1 / squareOrder p) := by
-        apply sum_le_sum
-        intro p ph
-        have hm := (mem_sdiff.mp ph).1
-        exact hitClass_prefix (squareOrder_pos (hp p hm).1 (hp p hm).2) (hC p hm) _
-      _ ≤ ((C:ℚ)+1) * L * e := by
-        rw [← mul_sum]
-        exact mul_le_mul_of_nonneg_left htail (by positivity)
-      _ = _ := by unfold e; field_simp
-  have hcast : (↑(missed A c).card : ℚ) * ↑(L/D) ≤
-      S.card + (↑(∑ p ∈ P \ A, (hitClass L p (c p)).card) : ℚ) := by
-    exact_mod_cast hbound
-  linarith only [hl',small,big,hcast]
+  have htail := hN (P \ A) (fun p h => hp p (mem_sdiff.mp h).1) (by
+    intro p ph
+    obtain ⟨hm,hn⟩ := mem_sdiff.mp ph
+    exact lt_of_not_ge fun hu => hn (mem_filter.mpr ⟨mem_range.mpr (by omega), hp p hm⟩))
+  have H := sieve_remainder hd ha hp (g A ha c) hC hS
+  have hb := mul_le_mul_of_nonneg_left htail (by positivity : (0:ℚ) ≤ ((C:ℚ)+1)*L)
+  have heq : ((C:ℚ)+1)*L*e = L*(ε/2) := by unfold e; field_simp
+  dsimp only [D] at hl'
+  linarith only [hl',H,hb,heq]
 
 theorem uniformGap_of_windows {d : ℚ} (h : ∃ᶠ L : ℕ in atTop, WindowGap d L L) :
     UniformGap d := by
@@ -385,15 +392,23 @@ private theorem select_prime_witnesses {n L b B : ℕ} (hB : L ≤ B) (hn : 2^L 
   rw [heq p ph] at hbt hnp hdiv
   exact ⟨hbt,hnp,hs hi,hdiv,hc _ hi⟩
 
-theorem one_window_blockers {ε : ℚ} (he : 0 < ε) (b : ℕ) :
-    ∀ᶠ L : ℕ in atTop, ∀ (B : ℕ) (d : ℚ), L ≤ B → WindowGap d L B →
-      ∀ n : ℕ, Odd n → 2^L ≤ n → ¬One n →
-        ∃ P, SingleBlockers n L b B P ∧ L*(d-ε) ≤ (P.card : ℚ) := by
+noncomputable def regularSingles (n L b : ℕ) (S : Finset ℕ) : Finset ℕ := by
+  classical
+  exact S.filter fun i => ∀ d : ℕ, d^2 ∣ n-2^(i+1) → L*2^b*d^2 < n-2^(i+1)
+
+theorem mem_regularSingles {n L b i : ℕ} {S : Finset ℕ} :
+    i ∈ regularSingles n L b S ↔ i ∈ S ∧
+      ∀ d : ℕ, d^2 ∣ n-2^(i+1) → L*2^b*d^2 < n-2^(i+1) := by
+  classical
+  exact mem_filter
+
+theorem regular_single_loss {ε : ℚ} (he : 0 < ε) (b : ℕ) :
+    ∀ᶠ L : ℕ in atTop, ∀ n : ℕ, Odd n → 2^L ≤ n → ∀ S ⊆ range L,
+      (S.card:ℚ) ≤ ((regularSingles n L b S).card:ℚ) + L*ε := by
   classical
   obtain ⟨k,hk,hk'⟩ := large_dyadic he b
   filter_upwards [uniform_square_saving k] with L hL
-  intro B d hB hg n ho hn hno
-  let S := sift n 0 L B
+  intro n ho hn S hS
   let T := S.filter fun i =>
     ∃ p : ℕ, p^2 ∣ n-2^(i+1) ∧ n-2^(i+1) ≤ L*2^b*p^2
   have hT : T.card*2^k ≤ L := by
@@ -402,24 +417,45 @@ theorem one_window_blockers {ε : ℚ} (he : 0 < ε) (b : ℕ) :
     apply (hL n ho hn).1
     · intro j hj
       obtain ⟨i,hi,rfl⟩ := mem_image.mp hj
-      exact mem_Icc.mpr ⟨Nat.succ_pos _,(mem_sift.mp (mem_filter.mp hi).1).1⟩
+      exact mem_Icc.mpr ⟨Nat.succ_pos _,mem_range.mp (hS (mem_filter.mp hi).1)⟩
     intro j hj
     obtain ⟨i,hi,rfl⟩ := mem_image.mp hj
     obtain ⟨p,hd,hu⟩ := (mem_filter.mp hi).2
     refine ⟨p,hd,hu.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_right (by decide) hk)))⟩
 
-  have hcut : ∀ i ∈ S \ T, ∀ p : ℕ, p^2 ∣ n-2^(i+1) →
-      L*2^b*p^2 < n-2^(i+1) := by
-    intro i hi p hd
-    obtain ⟨hi,ht⟩ := mem_sdiff.mp hi
-    exact lt_of_not_ge fun h => ht (mem_filter.mpr ⟨hi,p,hd,h⟩)
-  obtain ⟨P,hp,hcard⟩ := select_prime_witnesses hB hn ho hno sdiff_subset hcut
-  refine ⟨P,hp,?_⟩
-  rw [← hcard]
-  have h := trim_loss (S:=S) (by positivity) hk' hT
-  have h' : L*d ≤ (S.card:ℚ) := hg.sift_count n 0
-  linarith only [h,h']
+  refine (trim_loss (S:=S) (by positivity) hk' hT).trans (add_le_add_left ?_ _)
+  exact Nat.cast_le.mpr (card_le_card fun i hi => by
+    obtain ⟨h,h'⟩ := mem_sdiff.mp hi
+    exact mem_regularSingles.mpr ⟨h,fun d hd =>
+      lt_of_not_ge fun hu => h' (mem_filter.mpr ⟨h,d,hd,hu⟩)⟩)
+
+#print axioms Erdos11.mem_regularSingles
+#print axioms Erdos11.regular_single_loss
+
+theorem one_sift_blockers {ε : ℚ} (he : 0 < ε) (b : ℕ) :
+    ∀ᶠ L : ℕ in atTop, ∀ B n : ℕ, L ≤ B → Odd n → 2^L ≤ n → ¬One n →
+      ∃ P, SingleBlockers n L b B P ∧
+        ((sift n 0 L B).card:ℚ) ≤ (P.card:ℚ) + L*ε := by
+  filter_upwards [regular_single_loss he b] with L hL
+  intro B n hB ho hn hno
+  let S := sift n 0 L B
+  have ha := hL n ho hn S (fun _ h => mem_range.mpr (mem_sift.mp h).1)
+  obtain ⟨P,hp,hcard⟩ := select_prime_witnesses hB hn ho hno
+    (S:=regularSingles n L b S) (fun _ h => (mem_regularSingles.mp h).1)
+    (fun _ h => (mem_regularSingles.mp h).2)
+  exact ⟨P,hp,by rwa [hcard] at ha⟩
+
+#print axioms Erdos11.one_sift_blockers
+
+theorem one_window_blockers {ε : ℚ} (he : 0 < ε) (b : ℕ) :
+    ∀ᶠ L : ℕ in atTop, ∀ (B : ℕ) (d : ℚ), L ≤ B → WindowGap d L B →
+      ∀ n : ℕ, Odd n → 2^L ≤ n → ¬One n →
+        ∃ P, SingleBlockers n L b B P ∧ L*(d-ε) ≤ (P.card : ℚ) := by
+  filter_upwards [one_sift_blockers he b] with L hL
+  intro B d hB hg n ho hn hno
+  obtain ⟨P,hp,hcard⟩ := hL B n hB ho hn hno
+  exact ⟨P,hp,by linarith only [hg.sift_count n 0,hcard]⟩
 
 theorem UniformGap.single {d ε : ℚ} (g : UniformGap d) (hd : 0 < d) (he : 0 < ε)
     (b C : ℕ) (hC : 0 < C) :

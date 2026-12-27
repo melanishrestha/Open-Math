@@ -1,10 +1,12 @@
 module
 
+import BoundedCovers
 import Certificates
 import Covers
 import Diagonals
 import Erdos11
 import Events
+import ExponentSieve
 import Grids
 import LiftSlope
 import Mathlib.Data.Fintype.BigOperators
@@ -13,6 +15,7 @@ import Mathlib.RingTheory.Polynomial.Cyclotomic.Expand
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 import Moments
+import Obstructions
 import OrderFront
 import Orders
 import Pairs
@@ -4991,3 +4994,185 @@ theorem growing_cutoffs (A : ℕ) :
   omega
 
 end Checks.Witnesses
+
+open Erdos11 Finset Filter Erdos11.ExpSieve
+open scoped Classical
+namespace Checks.Positive
+
+theorem endpoint :
+    ∃ c : ℚ, 0 < c ∧ ∀ A : ℕ, ∀ᶠ n : ℕ in atTop, Odd n → ¬Two n →
+      let T := n.log2
+      (∃ W, SquareMatching n T A W ∧ 1658 ≤ W.card ∧
+        ∀ p ∈ W, Wieferich p ∧ squareOrder p ≤ 2*(A+1)*T) ∨
+      ∃ P, SquareMatching n T A P ∧ c*(T:ℚ)^4 ≤ (P.card:ℚ)^3 ∧ ∀ p ∈ P,
+        ¬p ∣ n ∧ A*T < squareOrder p ∧ A^3*T^4 < p^3 ∧
+        A^3*T^2 < orderOf (2 : ZMod p)^3 :=
+  pair_many_all (K:=1657) (by decide)
+
+theorem endpoint_window {P : Finset ℕ} {L C : ℕ}
+    (hp : OddPrimes P) (hw : (P.filter Wieferich).card ≤ 1657)
+    (hb : ∀ p ∈ P, squareOrder p ≤ C*L) (hl : capLength 1657 C ≤ L) :
+    LocalWindow P L (capGap 1657) :=
+  WieferichCap.windows hp (fun _ h h' =>
+    (card_le_card (fun p ph => mem_filter.mpr ⟨h ph,h' p ph⟩)).trans hw) hb hl
+
+theorem remove_known {n T A : ℕ} {W : Finset ℕ} (h : SquareMatching n T A W)
+    (hc : 1658 ≤ W.card)
+    (hw : ∀ p ∈ W, Wieferich p ∧ squareOrder p ≤ 2*(A+1)*T) :
+    ∃ Q, SquareMatching n T A Q ∧ 1656 ≤ Q.card ∧
+      ∀ p ∈ Q, 100000 < p ∧ Wieferich p ∧ squareOrder p ≤ 2*(A+1)*T := by
+  let Q := (W.erase 1093).erase 3511
+  have hs : Q ⊆ W := (erase_subset ..).trans (erase_subset ..)
+  obtain ⟨hp,z,hz,hval⟩ := h
+  refine ⟨Q,⟨fun p ph => hp p (hs ph),z,hz.mono hs,fun p ph => hval p (hs ph)⟩,?_,?_⟩
+  · have he : W.card-1 ≤ (W.erase 1093).card := pred_card_le_card_erase
+    have he' : (W.erase 1093).card-1 ≤ Q.card := pred_card_le_card_erase
+    omega
+  intro p ph
+  obtain ⟨h2,ph'⟩ := mem_erase.mp ph
+  obtain ⟨h1,hp⟩ := mem_erase.mp ph'
+  exact ⟨wieferich_gt (hw p hp).1 h1 h2,hw p hp⟩
+
+theorem w1 : Wieferich 1093 := ⟨by decide +kernel,by decide,by decide +kernel⟩
+
+theorem bare_but_inactive :
+    Wieferich 1093 ∧ squareOrder 1093 ≤ 364 ∧
+    1093^2 ∣ (4+1093^2)-pairShift (0,0) ∧
+    ¬LowWitnesses (4+1093^2) 1 0 364 {1093} := by
+  refine ⟨w1,known_square_orders.1.le,by decide,?_⟩
+  rintro ⟨z,_,h⟩
+  obtain ⟨_,_,hm,hd⟩ := h 1093 (mem_singleton_self _)
+  obtain ⟨hi,hj,_,_,hc⟩ := mem_activeWieferichPairs.mp hm
+  have he : z 1093 = (0,0) := Prod.ext (by simp; omega) (by simp; omega)
+  have hv := hc 1093 hd
+  rw [he] at hv
+  exact (by decide : ¬(1:ℕ)^2*2^0*1093^2 < (4+1093^2)-pairShift (0,0)) hv
+
+theorem short_window_fails {d : ℚ} (hd : 0 < d) : ¬ LocalWindow {3} 1 d := by
+  intro h
+  have hn : ¬ExponentCover {3} (fun _ => 0) := by
+    intro hc
+    obtain ⟨p,hp,he⟩ := hc 1
+    obtain rfl := mem_singleton.mp hp
+    exact (by decide : ¬2^1 ≡ 2^0 [MOD 3^2])
+      ((pow_two_modEq_iff (by decide : Nat.Prime 3) (by decide) 1 0).mpr he)
+  have hf := h {3} (Subset.refl _) (fun _ => 0) hn ∅ (by
+    intro i hi
+    have h0 : i = 0 := by omega
+    exact Or.inr ⟨3,mem_singleton_self _,h0 ▸ Nat.ModEq.refl _⟩)
+  norm_num at hf
+  exact hd.not_ge hf
+
+theorem forced_at_three :
+    Structured {3} (fun i => if i = 3 then 6 else 3) ∧
+      survivors 6 {1,2,3} (fun i => if i = 3 then 6 else 3) id = {0} ∧
+      factor {3} = (1:ℚ)/6 * 2^2 := by
+  refine ⟨?_,by decide +kernel,by decide +kernel⟩
+  intro p ph
+  obtain rfl := mem_singleton.mp ph
+  decide
+
+theorem no_incremental_half :
+    let m := fun i => 2^(i+1)
+    let c := fun i => 2^i-1
+    (survivors 16 {1,2,3} m c).card = 9 ∧ (survivors 16 {0,1,2,3} m c).card = 1 := by
+  decide +kernel
+
+theorem exponent_endpoint :
+    gapExponent 0 = 16 ∧ gapExponent 1657 = 1683 := by decide +kernel
+
+theorem endpoint_floor {P : Finset ℕ} (hp : OddPrimes P) (hw : WieferichCap P 1657)
+    {c : ℕ → ℕ} (hc : ¬ExponentCover P c) : 1/(2:ℚ)^1680 ≤ gap P c := by
+  have h := gap_of_cap hp hw ((gap_pos_iff_not_cover hp c).mpr hc)
+  rw [exponent_endpoint.2] at h
+  exact le_trans (by decide +kernel) h
+
+theorem cutoff_check :
+    coverCheck 0 248 = false ∧ coverCheck 1 1657 = false ∧ coverCheck 6 2700 = false := by
+  decide +kernel
+
+end Checks.Positive
+
+open Finset Filter Erdos11
+open scoped Classical
+
+namespace Checks.Single
+
+theorem budget_slack :
+    667/1000 - ((248+351/33)/390 + 1/364 + 1/1755) - 19/100000000 -
+      1/1951 = (189036137:ℚ)/5272967700000000 ∧
+    667/1000 - ((248+351/33)/390 + 1/364 + 1/1755) - 19/100000000 <
+      (1:ℚ)/1950 ∧
+    667/1000 - ((249+351/33)/390 + 1/364 + 1/1755) < (0:ℚ) := by
+  norm_num
+
+theorem cutoff_shift :
+    (100000001:ℕ)/100000000*11 = 11 ∧
+    (99999999:ℕ)/100000000*11 = 0 ∧
+    (99999999:ℕ)*11/100000000 = 10 := by decide
+
+theorem low_endpoints :
+    SingleLow (3*1093^2+2) 1 1 364 {1093} ∧
+    ¬SingleLow (3*1093^2+2) 1 1 363 {1093} ∧
+    ¬SingleLow (2*1093^2+2) 1 1 364 {1093} ∧
+    ¬SingleLow 1 1 1 364 {1093} := by
+  have hw : Wieferich 1093 := ⟨by decide +kernel,by decide,by decide +kernel⟩
+  refine ⟨⟨fun _ => 0,?_,?_⟩,?_,?_,?_⟩
+  · intro p ph q qh _
+    exact (mem_singleton.mp ph).trans (mem_singleton.mp qh).symm
+  · intro p ph
+    rw [mem_singleton.mp ph]
+    refine ⟨hw,known_square_orders.1.le,by decide,by decide,?_⟩
+    intro d hd
+    change d^2 ∣ 3*1093^2 at hd
+    have hn : ¬3 ∣ d := by
+      intro h
+      have hx := (pow_dvd_pow_of_dvd h 2).trans hd
+      exact (by decide : ¬3^2 ∣ (3:ℕ)*1093^2) hx
+    have hc := (Nat.prime_three.coprime_iff_not_dvd.mpr hn).symm.pow_left 2
+    have hu := Nat.le_of_dvd (by decide : (0:ℕ) < 1093^2) (hc.dvd_of_dvd_mul_left hd)
+    norm_num at hu ⊢
+    omega
+  · rintro ⟨_,_,h⟩
+    have hu := (h 1093 (by simp)).2.1
+    rw [known_square_orders.1] at hu
+    omega
+  · rintro ⟨i,_,h⟩
+    obtain ⟨_,_,hi,hd,hc⟩ := h 1093 (by simp)
+    have hm := hc 1093 hd
+    rw [show i 1093 = 0 by omega] at hm
+    exact (by decide : ¬1*2^1*1093^2 < (2:ℕ)*1093^2+2-2^(0+1)) hm
+  rintro ⟨i,_,h⟩
+  obtain ⟨_,_,hi,_,hc⟩ := h 1093 (by simp)
+  have hm := hc 1 (by simp)
+  rw [show i 1093 = 0 from Nat.lt_one_iff.mp hi] at hm
+  exact (by decide : ¬1*2^1*1^2 < (1:ℕ)-2^(0+1)) hm
+
+theorem distinct_budget {n L b B : ℕ} {W P : Finset ℕ}
+    (hw : SingleLow n L b B W) (hp : SingleBlockers n L b B P) :
+    Disjoint W P ∧ W.card + P.card ≤ L := by
+  obtain ⟨i,hi,hw⟩ := hw
+  obtain ⟨_,j,hj,hp⟩ := hp
+  refine ⟨disjoint_left.mpr (fun p wp pp => (hp p pp).1.not_ge (hw p wp).2.1),?_⟩
+  have hdis : Disjoint (W.image i) (P.image j) := by
+    refine disjoint_left.mpr ?_
+    intro k kw kp
+    obtain ⟨p,wp,rfl⟩ := mem_image.mp kw
+    obtain ⟨q,pp,he⟩ := mem_image.mp kp
+    obtain ⟨⟨hpr,ho,_⟩,ht,_,hd,hc⟩ := hw p wp
+    have hs := (hp q pp).2.2.1
+    rw [he] at hs
+    have := hc 1 (by simp)
+    exact (mem_sift.mp hs).2 p hpr ho ht
+      ((Nat.modEq_iff_dvd' (by omega : 2^(i p+1)+0 ≤ n)).mpr hd)
+  have hsub : W.image i ∪ P.image j ⊆ range L := by
+    intro k hk
+    rcases mem_union.mp hk with h|h
+    · obtain ⟨p,ph,rfl⟩ := mem_image.mp h
+      exact mem_range.mpr (hw p ph).2.2.1
+    obtain ⟨p,ph,rfl⟩ := mem_image.mp h
+    exact mem_range.mpr (mem_sift.mp (hp p ph).2.2.1).1
+  have := card_le_card hsub
+  rwa [card_union_of_disjoint hdis,card_image_of_injOn hi,card_image_of_injOn hj,card_range] at this
+
+end Checks.Single
