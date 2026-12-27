@@ -11,6 +11,8 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 | For each sufficiently large odd one-power failure $n$, either at least 249 Wieferich primes above 100,000 or at least $T/1951$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i$. | [One power](../../lean/Obstructions.lean#L156) |
 | For each sufficiently large odd two-power failure $n$, either at least 1,821 Wieferich primes or at least $cT^{4/3}$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i-2^j$. The constant $c>0$ is absolute. | [Two powers](../../lean/Obstructions.lean#L577) |
 | For each sufficiently large odd two-power failure $n$, either at least 45 Wieferich primes above 100,000 or at least $T^{4/3}/49$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i-2^j$. | [Witnesses](../../lean/WitnessCost.lean#L567) |
+| Let $4x^{60}\le T\lt 8x^{60}$ with $x$ the largest such integer and $N=\lfloor(\log_2 T)/240\rfloor-10$. For sufficiently large odd failures starting no infinite progression of failures with positive step, at least $N$ Wieferich primes or many primes of order above $x^{89}$ have squares dividing distinct differences. The latter count is at least $x^{119/2}/2$ for one power and $x^{78}/2^{21}$ for two. | [Alternatives](../../lean/GrowingCaps.lean#L473) · [Counts](../../lean/GrowingCaps.lean#L554) |
+| For $N>0$ and $L\ge 2^{91N+85\lfloor\log_2 N\rfloor+1864}$, a noncover with one class per prime, fewer than $N$ Wieferich primes and ordinary orders at most $L^{89/60}$ misses at least $L/2^{N+\lfloor\log_2 N\rfloor+17}$ of the first $L$ exponents. | [Short intervals](../../lean/ShortWindows.lean#L1498) |
 | With one exponent class modulo the order for each of finitely many odd primes, at most $K$ of them Wieferich, every noncover misses at least $1/(4096(K+1)2^K)$ of each period. | [Gap](../../lean/BoundedCovers.lean#L351) |
 | For a minimal cover of sums of $k+1$ powers with at most $K$ Wieferich primes, the least common multiple $D$ of the orders satisfies $2^{123}D\le 2^K$, and $2^{1446}D\le 2^K$ if $k\ge 1$. | [Period bound](../../lean/CoverPeriods.lean#L615) |
 | A cover of sums of $k+1$ powers requires more than $23^{k-6106}$ Wieferich primes when $k\ge6106$. | [Growth](../../lean/Covers.lean#L1836) |
@@ -21,14 +23,14 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 | For each $K>0$ there is a threshold $T$. In any two-power cover the Wieferich primes other than 1093 and 3511 include one of order below $T$ or more than $K\lfloor t^{1/3}\rfloor/(1+4\log t)$ of the same order $t\ge T$. | [Repeated orders](../../lean/OrderFront.lean#L1796) |
 | Modulo $p^2$, $m$ points and $n$ lines $y=ax+b$ have at most $m+n+10(mn)^{2/3}$ incidences if the points and the parameter pairs each project injectively modulo $p$. | [Incidences](../../lean/PrimeIncidence.lean#L510) |
 | For a nonzero target modulo $p^2$, the number $H$ of hits in two translated exponent intervals of length $s$ satisfies $H^3\le16000s^2$ when $2s$ is at most the order modulo $p$. No uniform constant works for target zero. | [Intervals](../../lean/PrimeIncidence.lean#L1071) · [Zero](../../lean/PrimeIncidence.lean#L1183) |
-| Uniform bounds restrict very large square divisors in both families of shifts. | [Windows](../../lean/SquareWindows.lean#L1113) · [Power sums](../../lean/PowerSquares.lean#L1690) |
+| Uniform bounds restrict very large square divisors in both families of shifts. | [Windows](../../lean/SquareWindows.lean#L1139) · [Power sums](../../lean/PowerSquares.lean#L1690) |
 | For odds from 3 to 16,777,217 the sharp uniform exponent bound is six, or seven with positive exponents. | [Sieve](../../lean/Certificates.lean#L1505) |
 | Every odd number from 7 to 33,554,433 admits two distinct positive exponents. | [Two powers](../../lean/Certificates.lean#L1553) |
 | An explicit odd integer has least successful exponent 1024. | [Certificates](../../lean/Certificates.lean#L353) |
 | Eventual one-power representation implies infinitely many non-Wieferich primes. | [Orders](../../lean/Orders.lean#L2160) |
 | Lower bounds on the step of a progression of one-power failures. | [Covers](../../lean/Covers.lean) |
 
-The incidence argument adapts [Lewko’s polynomial method](https://arxiv.org/abs/2609.27023v3). [Prime-field estimates](../../lean/Stepanov.lean#L710) and [lifts](../../lean/LiftSlope.lean#L794) bound hits when the exponents repeat modulo the order at $p$.
+The incidence argument adapts [Lewko’s polynomial method](https://arxiv.org/abs/2609.27023v3). [Prime-field estimates](../../lean/Stepanov.lean#L710) and [lifts](../../lean/LiftSlope.lean#L1035) bound hits when the exponents repeat modulo the order at $p$.
 
 [Prime-square witnesses](../../lean/Witnesses.lean) · [Small orders](../../lean/SmallOrders.lean) · [Residue grids](../../lean/Grids.lean) · [Stepanov bound](../../lean/Stepanov.lean#L1349) · [Moments](../../lean/Moments.lean)
 

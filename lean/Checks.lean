@@ -9,6 +9,7 @@ import Erdos11
 import Events
 import ExponentSieve
 import Grids
+import GrowingCaps
 import LiftSlope
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.ZMod.Basic
@@ -23,6 +24,7 @@ import Pairs
 import Patterns
 import PowerSquares
 import PrimeIncidence
+import ShortWindows
 import Sift
 import SmallOrders
 import SquareWindows
@@ -5266,3 +5268,67 @@ theorem specific_period_check :
   decide +kernel
 
 end Checks.Periods
+
+open Finset Erdos11
+open scoped Classical
+namespace Checks.Growing
+
+theorem lower_edge {P : Finset ℕ} {L : ℕ} (hp : OddPrimes P)
+    (hw : WieferichCap P 0) (hL : 2^1955 ≤ L)
+    (ht : ∀ p ∈ P, ¬Wieferich p → (squareOrder p)^60 ≤ L^89) :
+    LocalWindow P L (1/(2:ℚ)^18) := by
+  have hl : sieveLength 1 ≤ L := by
+    rw [sieveLength,show Nat.log2 1 = 0 by decide,show 91*1+85*0+1864 = (1955:ℕ) by decide]
+    exact hL
+  have h := WieferichCap.power_windows hp hw (by decide : 0 < 1) hl ht
+  rw [sieveGap,show Nat.log2 1 = 0 by decide,show 1+0+17 = (18:ℕ) by decide] at h
+  exact h
+
+theorem cofactor_edge : Screened 11 0 2 ∧ ¬Screened 11 1 2 := by
+  constructor
+  · intro d _
+    simp
+  intro h
+  exact (by decide : ¬1*3^2 < (11:ℕ)-2) (h 3 (by decide))
+
+theorem shift_edge : pairShifts 3 = {4,6,8,10,12,16} ∧
+    pairShift (0,2) = pairShift (2,0) ∧ pairShift (0,0) ≠ pairShift (0,1) := by
+  decide +kernel
+
+theorem first_match : ∃ P, ShiftMatching 11 0 {2} P ∧ 0 < P.card := by
+  have hs : ∀ t ∈ ({2} : Finset ℕ), 2 ∣ t ∧ t < 11 ∧ ¬Squarefree (11-t) := by
+    intro t th
+    obtain rfl := mem_singleton.mp th
+    exact ⟨by decide,by decide,fun h => Nat.squarefree_iff_prime_squarefree.mp h 3 (by decide) (by decide)⟩
+  obtain ⟨P,hp,hc⟩ := shift_assignment (n:=11) (by decide) 0 hs
+  obtain ⟨p,ph,_⟩ := hc 2 (mem_singleton_self _) cofactor_edge.1
+  exact ⟨P,hp,card_pos.mpr ⟨p,ph⟩⟩
+
+theorem cap_edge (n : ℕ) : 1 ≤ growthCap n 2 ↔ 2640 ≤ n.log2.log2 :=
+  growthCap_ge (by decide : 0 < 2) (by decide : 0 < 1)
+
+theorem square_cost_edge {k : ℕ} (hk : 5 ≤ k) :
+    KernelBudget ((2^k)^6) ((2^k)^6/k+1) := by
+  apply KernelBudget.dyadic hk
+  exact (Nat.div_lt_iff_lt_mul (by omega : 0 < k)).mp (Nat.lt_succ_self ((2^k)^6/k)) |>.le.trans_eq (mul_comm ..)
+
+theorem pair_power {n : ℕ} (hn : 2640 ≤ n.log2.log2) (ho : Odd n) (hf : ¬Two n) :
+    let N := growthCap n 2
+    let x := growthScale n
+    let R := (x^60)^2/(4*sieveDen N^2)
+    Obstructed 1 (N-1) n ∨ LowMatches n R (x^89) N (pairShifts (x^60)) ∨
+      ∃ Q : Finset ℕ, ShiftMatching n R (pairShifts (x^60)) Q ∧ x^78 ≤ 2^21*Q.card ∧
+        ∀ p ∈ Q, x^89 < squareOrder p ∧ ¬p ∣ n := by
+  intro N x R
+  obtain ⟨_,_,hg,_,_⟩ := growth_parameters (by decide : 2 ≤ 2) hn
+  have hx : 0 < x := (pow_pos (sieveDen_pos N) 2).trans_le hg
+  rcases (growing_alternatives (by decide : 2 ≤ 2) hn ho).2 hf with h|h|h
+  · exact .inl h
+  · exact .inr (.inl h)
+  obtain ⟨Q,hq,hc,ht⟩ := h.count hx (by decide : 0 < 2) hg
+  refine .inr (.inr ⟨Q,hq,?_,fun p ph => ⟨(ht p ph).1,(ht p ph).2.1⟩⟩)
+  apply (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp
+  rw [← pow_mul]
+  exact hc
+
+end Checks.Growing

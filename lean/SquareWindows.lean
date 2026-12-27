@@ -497,19 +497,45 @@ private theorem pairShift_bounds {k : ℕ} {z : ℕ × ℕ} (hz : z ∈ pairIndi
   rw [pow_succ 2 (z.2+1)]
   omega
 
+private theorem pair_ordered_injective {a b : ℕ × ℕ} (ha : a.1 ≤ a.2) (hb : b.1 ≤ b.2)
+    (he : pairShift a = pairShift b) : a = b := by
+  have hl (u v : ℕ × ℕ) (hu : u.1 ≤ u.2) (hlt : u.2 < v.2) : pairShift u < pairShift v := by
+    have h1 : 2^(u.1+1) ≤ (2:ℕ)^(u.2+1) := Nat.pow_le_pow_right (by decide) (by omega)
+    have h2 : 2^(u.2+1+1) ≤ (2:ℕ)^(v.2+1) := Nat.pow_le_pow_right (by decide) (by omega)
+    rw [pow_succ] at h2
+    have := Nat.two_pow_pos (v.1+1)
+    unfold pairShift
+    omega
+  have he2 : a.2 = b.2 := le_antisymm (le_of_not_gt (fun h => he.not_gt (hl _ _ hb h)))
+    (le_of_not_gt (fun h => he.not_lt (hl _ _ ha h)))
+  unfold pairShift at he
+  rw [he2] at he
+  have h := (pow_right_strictMono₀ (by decide : 1 < (2:ℕ))).injective (Nat.add_right_cancel he)
+  exact Prod.ext (Nat.add_right_cancel h) he2
+
+theorem pair_image_card (U : Finset (ℕ × ℕ)) : U.card ≤ 2*(U.image pairShift).card := by
+  let g (z : ℕ × ℕ) := (pairShift z, decide (z.1 ≤ z.2))
+  have hi : Set.InjOn g U := by
+    intro z _ w _ h
+    have he := congrArg Prod.fst h
+    have hh := congrArg Prod.snd h
+    change pairShift z = pairShift w at he
+    change decide (z.1 ≤ z.2) = decide (w.1 ≤ w.2) at hh
+    by_cases h1 : z.1 ≤ z.2
+    · exact pair_ordered_injective h1 (by simpa [h1] using hh.symm) he
+    have h2 : w.2 < w.1 := by simpa [h1] using hh.symm
+    have he' : pairShift z.swap = pairShift w.swap := by
+      simpa only [pairShift,Prod.fst_swap,Prod.snd_swap,add_comm] using he
+    exact Prod.swap_injective (pair_ordered_injective (le_of_not_ge h1) h2.le he')
+  have hm : Set.MapsTo g U ((U.image pairShift) ×ˢ (univ : Finset Bool) : Finset _) :=
+    fun _ h => mem_product.mpr ⟨mem_image_of_mem _ h,mem_univ _⟩
+  simpa [card_product,mul_comm] using card_le_card_of_injOn g hm hi
+
+#print axioms Erdos11.pair_image_card
+
 private theorem pairShift_inj (k : ℕ) : Set.InjOn pairShift (pairIndices k : Set (ℕ × ℕ)) := by
   intro z hz w hw he
-  obtain ⟨hz1,hz2,_⟩ := pairShift_bounds hz
-  obtain ⟨hw1,hw2,_⟩ := pairShift_bounds hw
-  have h1 := (Nat.pow_lt_pow_iff_right (by decide : 1 < (2:ℕ))).mp
-    (show 2^(z.2+1) < 2^(w.2+2) by omega)
-  have h2 := (Nat.pow_lt_pow_iff_right (by decide : 1 < (2:ℕ))).mp
-    (show 2^(w.2+1) < 2^(z.2+2) by omega)
-  have he' : z.2 = w.2 := by omega
-  unfold pairShift at he
-  rw [he'] at he
-  have := (pow_right_strictMono₀ (by decide : 1 < (2:ℕ))).injective (Nat.add_right_cancel he)
-  exact Prod.ext (by omega) he'
+  exact pair_ordered_injective (mem_filter.mp hz).2.le (mem_filter.mp hw).2.le he
 
 theorem two_failure_cutoff {n k t : ℕ} (hn : Odd n) (hsize : (2^(k+1))^3+2^(k+1) ≤ n)
     (ht : 1 ≤ t) (hno : ¬Two n) :
