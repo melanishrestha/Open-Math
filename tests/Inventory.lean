@@ -51,6 +51,8 @@ import Restriction
 import Common
 import SignedLift
 import OrderedLemma
+import LocalBudget
+import Pressure
 import Lean.Util.CollectAxioms
 
 open Lean
