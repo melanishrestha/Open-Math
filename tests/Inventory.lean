@@ -60,6 +60,11 @@ import GraphGrid
 import DoubleRoot
 import PairField
 import PairZero
+import PairGrid
+import PairCost
+import PairProgression
+import PairCover
+import PairObstruction
 import Lean.Util.CollectAxioms
 
 open Lean
