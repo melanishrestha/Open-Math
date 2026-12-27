@@ -8,6 +8,7 @@ Lean 4.36.0 and Mathlib v4.36.0 are pinned in [lean/](lean/). The statement come
 
 - [Open statement](lean/Erdos11.lean) · [Finite covers](lean/Cover.lean) · [Order bounds](lean/OrderCount.lean) · [Certificates](lean/Certificate.lean)
 - [Prime-square witnesses](lean/Kernel.lean) · [Natural density](lean/Natural.lean) · [Simultaneous blocks](lean/JointLate.lean)
+- [Binary covers](lean/WordCover.lean) · [Entropy](lean/Entropy.lean) · [Deletions](lean/Deletion.lean)
 
 ## Check the proofs
 

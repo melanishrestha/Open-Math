@@ -6,7 +6,10 @@ import Ordinary
 import Gap
 import SmallOrders
 import OrderCount
+import Entropy
 import Flex
+import Support
+import WordCover
 import Fiber
 import Patterns
 import Joint
@@ -26,9 +29,13 @@ import Thousand
 import Density
 import Natural
 import Diagonal
+import Slots
 import Third
 import RefinedUpper
 import RefinedLower
+import Deletion
+import LowLabel
+import Clipping
 import Lean.Util.CollectAxioms
 
 open Lean
