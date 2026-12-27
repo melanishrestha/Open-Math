@@ -1,5 +1,9 @@
 # History
 
+## 27 December 2026 — Erdős 11 research
+
+[PR 16](https://github.com/melanishrestha/Open-Math/pull/16) and [PR 17](https://github.com/melanishrestha/Open-Math/pull/17) strengthened the order and covering bounds. [PR 18](https://github.com/melanishrestha/Open-Math/pull/18) and [PR 19](https://github.com/melanishrestha/Open-Math/pull/19) used incidence bounds to count [prime-square witnesses](lean/WitnessCost.lean) for individual failures.
+
 ## 27 December 2026 — Collection and verification
 
 Restored the ranked catalogue, [verification guide](docs/verification.md), integration checks and site builder from the [reference harness](https://github.com/1337isnot1337/solved-conjectures/tree/64537da6f4f1775cf15103f796d43510b8627a85).

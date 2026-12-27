@@ -1,13 +1,16 @@
 module
 
+public import BoundedCovers
 public import Certificates
 public import Covers
 public import Diagonals
 public import Erdos11
 public import Events
+public import ExponentSieve
 public import Grids
 public import LiftSlope
 public import Moments
+public import Obstructions
 public import OrderFront
 public import Orders
 public import Pairs

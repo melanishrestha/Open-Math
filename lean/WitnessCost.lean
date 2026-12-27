@@ -55,6 +55,16 @@ private theorem hit_order_product (d : ℕ) :
   exact ((order_dvd_mersenne p _).mp (dvd_refl _)).trans
     (dvd_prod_of_mem (fun i => 2^i - 1) (mem_Icc.mpr ⟨hpos,hd⟩))
 
+theorem prime_order_cost {P : Finset ℕ} {k D U : ℕ}
+    (hp : OddPrimes P) (hb : ∀ p ∈ P, 2^k ≤ p)
+    (hc : ∀ p ∈ P, orderOf (2 : ZMod p) ≤ D ∨ p ≤ U) :
+    k*P.card ≤ D^2 + 4*U := by
+  obtain ⟨N,hN,hu,hd⟩ := hit_order_product D
+  exact hit_card hp hb hN hu (fun p ph =>
+    (hc p ph).imp_left (hd p (hp p ph).1 (hp p ph).2))
+
+#print axioms Erdos11.prime_order_cost
+
 private theorem weak_square_sum {P : Finset ℕ} {k B C M : ℕ} {f : ℕ → ℕ}
     (hB : 1 ≤ B) (hmax : ∀ p ∈ P, f p ≤ M)
     (h : ∀ s : ℕ, 0 < s → k * (P.filter fun p => B*s < f p).card * s^2 ≤ C) :
@@ -100,13 +110,12 @@ private theorem hit_tail {P : Finset ℕ} {m k s : ℕ}
     (hp : OddPrimes P) (hb : ∀ p ∈ P, 2^k ≤ p) (hs : 0 < s)
     (h : ∀ p ∈ P, p*s^2 ≤ 8*m^4 ∨ orderOf (2 : ZMod p)*s^2 ≤ m^2) :
     k * P.card * s^2 ≤ 33*m^4 := by
-  obtain ⟨N,hN,hu,hd⟩ := hit_order_product (m^2/s^2)
   have hsp : 0 < s^2 := by positivity
   have hc : k * P.card ≤ (m^2/s^2)^2 + 4*(8*m^4/s^2) := by
-    refine hit_card hp hb hN hu (fun p ph => ?_)
+    refine prime_order_cost hp hb (fun p ph => ?_)
     rcases h p ph with hl|hr
     · exact .inr ((Nat.le_div_iff_mul_le hsp).mpr hl)
-    exact .inl (hd p (hp p ph).1 (hp p ph).2 ((Nat.le_div_iff_mul_le hsp).mpr hr))
+    exact .inl ((Nat.le_div_iff_mul_le hsp).mpr hr)
   calc
     _ ≤ ((m^2/s^2)^2 + 4*(8*m^4/s^2))*s^2 := Nat.mul_le_mul_right _ hc
     _ = (m^2/s^2)*(m^2/s^2*s^2) + 4*(8*m^4/s^2*s^2) := by ring
@@ -178,15 +187,14 @@ private theorem largeBlockers_loss {m k n u v : ℕ} (hm : 0 < m) (hk : 2^k ≤ 
     intro p h
     obtain ⟨hp,h1,h2,_⟩ := mem_filter.mp h
     exact mem_filter.mpr ⟨hp,h1,h2⟩
-  obtain ⟨N,hN,hu,hd⟩ := hit_order_product (v*m^2)
   have hh : k * (Q \ R).card ≤ (v*m^2)^2 + 4*(u*m^4) := by
-    apply hit_card (fun p h => hp p (mem_filter.mp (Finset.mem_sdiff.mp h).1).1) _ hN hu
+    apply prime_order_cost (fun p h => hp p (mem_filter.mp (Finset.mem_sdiff.mp h).1).1) _
     · intro p ph
       obtain ⟨hq,hne⟩ := Finset.mem_sdiff.mp ph
       obtain ⟨h,h1,h2⟩ := mem_filter.mp hq
       by_cases h3 : u*m^4 < p
-      · exact .inl (hd p (hp p h).1 (hp p h).2 (le_of_not_gt fun h4 =>
-          hne (mem_filter.mpr ⟨h,h1,h2,h3,h4⟩)))
+      · exact .inl (le_of_not_gt fun h4 =>
+          hne (mem_filter.mpr ⟨h,h1,h2,h3,h4⟩))
       exact .inr (le_of_not_gt h3)
 
     · intro p ph
@@ -463,7 +471,7 @@ theorem pair_failure_alternative (b C : ℕ) (hC : 0 < C) :
 #print axioms Erdos11.active_many
 #print axioms Erdos11.pair_failure_alternative
 
-private theorem cube_bracket {n a : ℕ} (ha : 256 ≤ a)
+theorem cube_bracket {n a : ℕ} (ha : 256 ≤ a)
     (hn : 2^(a^3) ≤ n) : ∃ m : ℕ, a ≤ m ∧ m^3 ≤ n.log2 ∧ n.log2 < (m+1)^3 ∧
       n.log2+1 ≤ 2*m^3 ∧ n.log2.log2 ≤ 3*m.log2+3 ∧ 48*(m+1)^4 ≤ 49*m^4 := by
   let T := n.log2
@@ -502,6 +510,60 @@ def SquareMatching (n T A : ℕ) (P : Finset ℕ) : Prop :=
     ∀ p ∈ P, z p ∈ range T ×ˢ range T ∧ p^2 ∣ n-pairShift (z p) ∧
       ∀ d : ℕ, d^2 ∣ n-pairShift (z p) → A*T^2*d^2 < n-pairShift (z p)
 
+private theorem match_scale {m T : ℕ} (ht : T ≤ 2*m^3) (A : ℕ) : A*T^2 ≤ (m^3)^2 * 2^(A+2) := by
+    calc
+      _ ≤ A*(2*m^3)^2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ht _)
+      _ = (m^3)^2*(A*2^2) := by ring
+      _ ≤ _ := by rw [pow_add]; exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
+
+theorem LowWitnesses.matching {W : Finset ℕ} {m n A T : ℕ} (hl : m^3 ≤ T) (ht : T ≤ 2*m^3)
+    (hw : LowWitnesses n (m^3) (A+2) (2*(A+1)*m^3) W) :
+    SquareMatching n T A W ∧
+      ∀ p ∈ W, Wieferich p ∧ squareOrder p ≤ 2*(A+1)*T := by
+  obtain ⟨z,hz,hw⟩ := hw
+  have hscale := match_scale ht A
+  refine ⟨⟨fun p ph => ⟨(hw p ph).1.1,(hw p ph).1.2.1⟩,z,hz,?_⟩,?_⟩
+  · intro p ph
+    obtain ⟨_,_,hs,hdv⟩ := hw p ph
+    obtain ⟨hi,hj,_,_,hr⟩ := mem_activeWieferichPairs.mp hs
+    exact ⟨mem_product.mpr ⟨mem_range.mpr (hi.trans_le hl),mem_range.mpr (hj.trans_le hl)⟩,
+      hdv,fun d hh => lt_of_le_of_lt (Nat.mul_le_mul_right _ hscale) (hr d hh)⟩
+  exact fun p ph => ⟨(hw p ph).1,(hw p ph).2.1.trans (Nat.mul_le_mul_left _ hl)⟩
+
+theorem PairWitnesses.matching {P : Finset ℕ} {m n A T u v : ℕ} (hl : m^3 ≤ T) (ht : T ≤ 2*m^3)
+    (hp : PairWitnesses n m (A+2) (2*(A+1)*m^3) (3*u) (2*v) P) :
+    SquareMatching n T A P ∧ ∀ p ∈ P, ¬p ∣ n ∧ A*T < squareOrder p ∧
+      u^3*T^4 < p^3 ∧ v^3*T^2 < orderOf (2 : ZMod p)^3 := by
+  have hscale := match_scale ht A
+  obtain ⟨⟨hprime,z,hz,hw⟩,hcut⟩ := hp
+  refine ⟨⟨hprime,z,hz,?_⟩,?_⟩
+  · intro p ph
+    obtain ⟨_,hs,hdv,hr⟩ := hw p ph
+    exact ⟨product_subset_product (range_mono hl) (range_mono hl) (mem_filter.mp hs).1,
+      hdv,fun d hh => lt_of_le_of_lt (Nat.mul_le_mul_right _ hscale) (hr d hh)⟩
+  intro p ph
+  have hB := (hw p ph).1
+  obtain ⟨hnp,_,hpu,hpv⟩ := hcut p ph
+  refine ⟨hnp,?_,?_,?_⟩
+  · exact lt_of_le_of_lt ((Nat.mul_le_mul_left A ht).trans
+      (by rw [← mul_assoc]; apply Nat.mul_le_mul_right; omega)) hB
+  · calc
+      _ ≤ u^3*(2*m^3)^4 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ht _)
+      _ = 16*(u^3*m^12) := by ring
+      _ ≤ 27*(u^3*m^12) := Nat.mul_le_mul_right _ (by decide)
+      _ = (3*u*m^4)^3 := by ring
+      _ < _ := Nat.pow_lt_pow_left hpu (by decide)
+  · calc
+      _ ≤ v^3*(2*m^3)^2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ht _)
+      _ = 4*(v^3*m^6) := by ring
+      _ ≤ 8*(v^3*m^6) := Nat.mul_le_mul_right _ (by decide)
+      _ = (2*v*m^2)^3 := by ring
+      _ < _ := Nat.pow_lt_pow_left hpv (by decide)
+
+#print axioms Erdos11.cube_bracket
+#print axioms Erdos11.LowWitnesses.matching
+#print axioms Erdos11.PairWitnesses.matching
+
 theorem pair_failure_all_odd (A : ℕ) :
     ∀ᶠ n : ℕ in atTop, Odd n → ¬Two n →
       let T := n.log2
@@ -521,56 +583,24 @@ theorem pair_failure_all_odd (A : ℕ) :
   have hlow : 2^(m^3) ≤ n := (Nat.le_log2 hpos.ne').mp hl
   have hhigh : n ≤ 2^(64*m^3) :=
     Nat.lt_log2_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega))
-  have hscale : A*T^2 ≤ (m^3)^2 * 2^(A+2) := by
-    calc
-      _ ≤ A*(2*m^3)^2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega : T ≤ 2*m^3) _)
-      _ = (m^3)^2*(A*2^2) := by ring
-      _ ≤ _ := by rw [pow_add]; exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
   by_cases hall : ∃ W, LowWitnesses n (m^3) (A+2) (2*(A+1)*m^3) W ∧
       45 ≤ W.card ∧ ∀ p ∈ W, 100000 < p
-  · obtain ⟨W,⟨z,hz,hw⟩,hcard,hgt⟩ := hall
-    left
-    refine ⟨W,⟨fun p ph => ⟨(hw p ph).1.1,(hw p ph).1.2.1⟩,z,hz,?_⟩,hcard,?_⟩
-    · intro p ph
-      obtain ⟨_,_,hs,hdv⟩ := hw p ph
-      obtain ⟨hi,hj,_,_,hr⟩ := mem_activeWieferichPairs.mp hs
-      exact ⟨mem_product.mpr ⟨mem_range.mpr (hi.trans_le hl),mem_range.mpr (hj.trans_le hl)⟩,
-        hdv,fun d hh => lt_of_le_of_lt (Nat.mul_le_mul_right _ hscale) (hr d hh)⟩
-    exact fun p ph => ⟨(hw p ph).1,hgt p ph,(hw p ph).2.1.trans (Nat.mul_le_mul_left _ hl)⟩
+  · obtain ⟨W,hw,hcard,hgt⟩ := hall
+    obtain ⟨hs,hp⟩ := hw.matching hl (T:=T) (by omega)
+    exact .inl ⟨W,hs,hcard,fun p ph => ⟨(hp p ph).1,hgt p ph,(hp p ph).2⟩⟩
   right
   intro u v huv
   have hd : 312000*(162+(2*v)^2+4*(3*u)) ≤ m.log2 := by
     rw [mul_pow]
     omega
   obtain ⟨P,hp,hc⟩ := (ha m ((le_max_right ..).trans hm) (3*u) (2*v) hd n ho hlow hhigh hno).resolve_left hall
-  obtain ⟨⟨hprime,z,hz,hw⟩,hcut⟩ := hp
-  refine ⟨P,⟨hprime,z,hz,?_⟩,?_,?_⟩
-  · intro p ph
-    obtain ⟨_,hs,hdv,hr⟩ := hw p ph
-    exact ⟨product_subset_product (range_mono hl) (range_mono hl) (mem_filter.mp hs).1,
-      hdv,fun d hh => lt_of_le_of_lt (Nat.mul_le_mul_right _ hscale) (hr d hh)⟩
-  · calc
-      _ ≤ ((m+1)^3)^4 := Nat.pow_le_pow_left hu.le _
-      _ = ((m+1)^4)^3 := by ring
-      _ ≤ _ := Nat.pow_le_pow_left (by omega : (m+1)^4 ≤ 49*P.card) _
-  intro p ph
-  have hB := (hw p ph).1
-  obtain ⟨hnp,_,hpu,hpv⟩ := hcut p ph
-  refine ⟨hnp,?_,?_,?_⟩
-  · exact lt_of_le_of_lt ((Nat.mul_le_mul_left A (by omega : T ≤ 2*m^3)).trans
-      (by rw [← mul_assoc]; apply Nat.mul_le_mul_right; omega)) hB
-  · calc
-      _ ≤ u^3*(2*m^3)^4 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega : T ≤ 2*m^3) _)
-      _ = 16*(u^3*m^12) := by ring
-      _ ≤ 27*(u^3*m^12) := Nat.mul_le_mul_right _ (by decide)
-      _ = (3*u*m^4)^3 := by ring
-      _ < _ := Nat.pow_lt_pow_left hpu (by decide)
-  · calc
-      _ ≤ v^3*(2*m^3)^2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega : T ≤ 2*m^3) _)
-      _ = 4*(v^3*m^6) := by ring
-      _ ≤ 8*(v^3*m^6) := Nat.mul_le_mul_right _ (by decide)
-      _ = (2*v*m^2)^3 := by ring
-      _ < _ := Nat.pow_lt_pow_left hpv (by decide)
+  obtain ⟨hs,hprime⟩ := hp.matching hl (T:=T) (by omega)
+  refine ⟨P,hs,?_,hprime⟩
+  calc
+    _ ≤ ((m+1)^3)^4 := Nat.pow_le_pow_left hu.le _
+    _ = ((m+1)^4)^3 := by ring
+    _ ≤ _ := Nat.pow_le_pow_left (by omega : (m+1)^4 ≤ 49*P.card) _
+
 #print axioms Erdos11.pair_failure_all_odd
 
 end Erdos11
