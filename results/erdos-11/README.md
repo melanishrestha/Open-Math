@@ -2,13 +2,13 @@
 
 **Lean status:** partial
 
-Is every sufficiently large odd integer the sum of a squarefree number and a power of two? The [formal target](../../lean/Erdos11.lean) allows exponent zero. Orders below are those of two modulo the prime square.
+Is every sufficiently large odd integer the sum of a squarefree number and a power of two? The [formal target](../../lean/Erdos11.lean) allows exponent zero. Orders below are those of two modulo the prime square. A two-power cover chooses one residue per prime square for finitely many odd primes and covers every $2^i+2^j$.
 
 | Checked result | Lean proof |
 | --- | --- |
 | Zero density of odd failures is equivalent to the absence of a finite cover. | [Patterns](../../lean/Patterns.lean#L706) |
 | A two-power cover requires at least 1,658 distinct Wieferich primes. | [Eight diagonals](../../lean/Diagonals.lean#L438) |
-| A progression of two-power failures starting at an odd number has step greater than $10^{16573}$. | [Progressions](../../lean/Diagonals.lean#L444) |
+| An infinite progression of two-power failures with odd first term and positive step has step greater than $10^{16573}$. | [Progressions](../../lean/Diagonals.lean#L444) |
 | For each $K>0$ there is a threshold $T$. In any two-power cover the Wieferich primes other than 1093 and 3511 include one of order below $T$ or more than $K\lfloor t^{1/3}\rfloor/(1+4\log t)$ of the same order $t\ge T$. | [Repeated orders](../../lean/OrderFront.lean#L1796) |
 | Uniform bounds restrict very large square divisors in both families of shifts. | [Windows](../../lean/SquareWindows.lean#L1113) · [Power sums](../../lean/PowerSquares.lean#L1690) |
 | For odds from 3 to 16,777,217 the sharp uniform exponent bound is six, or seven with positive exponents. | [Sieve](../../lean/Certificates.lean#L1505) |
