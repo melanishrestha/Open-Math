@@ -1207,7 +1207,7 @@ theorem two_even_index (hd : 0 < d) (ha : Odd a) (hf : fewWieferichSquares d 415
   have ho : Odd (p^2) := (hw p ph).2.1.pow
   exact ho.coprime_two_right.dvd_of_dvd_mul_left (hdiv p (sub ph))
 
-private theorem frequent_from_seed {S G : ℕ → Prop} {M : ℕ}
+theorem frequent_from_seed {S G : ℕ → Prop} {M : ℕ}
     (hd : 0 < d) (ha : Odd a) (e : ∃ t, S (a+2*d*t))
     (h : LocalPatterns M (fun n => Odd n ∧ S n) G) :
     ∃ᶠ t : ℕ in atTop, Odd (a+d*t) ∧ G (a+d*t) := by
@@ -1242,6 +1242,7 @@ theorem frequent_grid_of_step (hd : 0 < d) (ha : Odd a) (hb : d ≤ 10^4143) (K 
 #print axioms fewWieferichSquares_of_bound
 #print axioms one_even_index
 #print axioms two_even_index
+#print axioms frequent_from_seed
 #print axioms frequent_run_of_few
 #print axioms frequent_grid_of_few
 #print axioms frequent_run_of_step

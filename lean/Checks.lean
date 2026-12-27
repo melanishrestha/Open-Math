@@ -15,6 +15,7 @@ import Orders
 import Pairs
 import Patterns
 import SmallOrders
+import Stepanov
 import Witnesses
 
 namespace Checks.Clip
@@ -3402,3 +3403,138 @@ theorem check18 (n : ℕ) (hn : Even n) (hd : ¬4 ∣ n) (hu : n ≤ 33554434) :
     by omega,by rw [pow_succ]; omega⟩
 
 end Checks.SquareSieve
+
+namespace Checks.StrongPair
+
+open Erdos11 Finset Filter
+
+theorem check1 (S : Finset (ZMod (1093^2))) (r : ZMod (1093^2)) (hr : IsUnit r)
+    (hs : ∀ x ∈ S, x^364 = 1 ∧ (r-x)^364 = 1) :
+    S.card ≤ 113 := by
+  have h := shifted_stepanov_bound (p := 1093) (t := 364) (A := 40) (B := 3)
+    (D := 3) (M := 68) (H := 14) (by decide +kernel) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) hr S hs
+  omega
+
+theorem check2 {p t : ℕ} (hp : p.Prime) (ht : t ∣ p-1) (hl : 1000 ≤ t)
+    (S : Finset (ZMod (p^2))) (r : ZMod (p^2)) (hr : IsUnit r)
+    (hs : ∀ x ∈ S, x^t = 1 ∧ (r-x)^t = 1) : S.card*100 ≤ 29*t :=
+  shifted_stepanov_scale hp ht (by decide : 0 < 10) hl hr S hs
+
+theorem check3 (L r : ℕ) (hr : ¬ r ≡ 0 [MOD 1093^2]) :
+    (pairValues L 1093 r).card ≤ 113 := by
+  have hw : Wieferich 1093 := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+  have hb := pairValues_cost hw hr L
+  rw [known_square_orders.1] at hb
+  omega
+
+theorem check4 {p r L : ℕ} (hw : Wieferich p) (hr : ¬ r ≡ 0 [MOD p^2])
+    (hd : squareOrder p ∣ L) :
+    (pairValues L p r).card*49 ≤ 20*squareOrder p ∧
+    (pairHits L p r).card * (49*squareOrder p) ≤ 20*L^2 ∧
+    ((pairHits L p r).card : ℚ) ≤ L^2*(1/1172 : ℚ) := by
+  have ht : 7^3 ≤ squareOrder p := le_trans (by decide : 7^3 ≤ 364) (wieferich_order_lower hw)
+  exact ⟨pairValues_stepanov hw hr (by decide) ht L,
+    pairHits_stepanov hw hr hd (by decide) ht, pairHits_cost_1172 hw hr hd⟩
+
+theorem check5 :
+    (oddFree {3,9} 9).card = 6 ∧
+    9 * (∏ k ∈ ({3,9} : Finset ℕ), (1 - 1/(k:ℚ))) ≤ ((oddFree {3,9} 9).card : ℚ) ∧
+    9 * (14/15 - ∑ k ∈ ({3,9} : Finset ℕ), 2/(3*((k:ℚ)-1))) ≤
+      ((oddFree {3,9} 9).card : ℚ) :=
+  ⟨by decide +kernel, oddFree_product (by decide) (by decide),
+    oddFree_linear (by decide) (by decide)⟩
+
+theorem check6 :
+    (halfRows {5,10,15} 60).card = 9 ∧
+    ((halfRows {5,10,15} 60).card:ℚ) ≤
+      60 * (halfAllowance 2 + ∑ k ∈ ({5,10,15} : Finset ℕ), halfWeight 2 k) :=
+  ⟨by decide +kernel, halfRows_bound (by decide) (by decide) (by decide)⟩
+
+theorem check7 {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r) :
+    ∃ T ⊆ P, 602 ≤ T.card ∧ ∀ q ∈ T, Wieferich q ∧ 100000 < q := by
+  obtain ⟨W,hs,hn,hw⟩ := pair_cover_overlap hp hc
+  refine ⟨W \ {1093,3511},sdiff_subset.trans hs,?_,?_⟩
+  · have := le_card_sdiff {1093,3511} W
+    have hd : ({1093,3511}:Finset ℕ).card = 2 := by decide
+    omega
+  intro q hq
+  obtain ⟨hq',he⟩ := mem_sdiff.mp hq
+  simp only [mem_insert,mem_singleton,not_or] at he
+  exact ⟨hw q hq',wieferich_gt (hw q hq') he.1 he.2⟩
+
+theorem check8 {a d : ℕ} (hd : 0 < d) (ha : Odd a) (he : Even d)
+    (h : d ≤ 10^6033) : ∃ᶠ t : ℕ in atTop, Two (a + d*t) := by
+  refine frequently_atTop.mpr fun n => ?_
+  have ho := ha.add_even (he.mul_right n)
+  obtain ⟨t,ht⟩ := pair_exists_of_step_6033 hd ho h
+  refine ⟨n+t, Nat.le_add_right .., ?_⟩
+  rwa [Nat.mul_add,← add_assoc]
+
+theorem check9 {a d : ℕ} (hd : 0 < d) (ha : Odd a) (he : d ≤ 10^6033)
+    (h : ∀ t : ℕ, ¬ Two (a+d*t)) : False := he.not_gt (pair_step_gt_6033 hd ha h)
+
+end Checks.StrongPair
+
+namespace Checks.Step
+open Erdos11 Filter Finset
+
+theorem grids (a d K B : ℕ) (hd : 1 ≤ d) (ha : Odd a) (hu : d ≤ 10^6033)
+    (N : ℕ) : ∃ t ≥ N, Odd (a+d*t) ∧ powerGrid (a+d*t) K B :=
+  frequently_atTop.mp (frequent_grid_of_step_6033 hd ha hu K B) N
+
+theorem explicit_cover (P : Finset ℕ) (r : ℕ → ℕ)
+    (hp : ∀ p ∈ P, p.Prime ∧ Odd p)
+    (hf : ∀ i j : ℕ, ∃ p ∈ P, (2^i + 2^j) % (p*p) = r p % (p*p)) :
+    ∃ W : Finset ℕ, W ⊆ P ∧ 604 ≤ W.card ∧
+      ∀ q ∈ W, q.Prime ∧ Odd q ∧ 2 ^ (q-1) % (q*q) = 1 % (q*q) := by
+  have hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r := by
+    rintro ⟨i,j⟩
+    simpa only [Nat.ModEq, pow_two] using hf i j
+  obtain ⟨W, hw, hc', hm⟩ := pair_cover_overlap hp hc
+  refine ⟨W, hw, hc', ?_⟩
+  intro q hq
+  simpa only [Wieferich, Nat.ModEq, pow_two] using hm q hq
+
+theorem clipped_equation : 1/16 + (603:ℚ)/1172 + 223/2500 + 333/1000 < 1 ∧
+    1 ≤ 1/16 + (604:ℚ)/1172 + 223/2500 + 333/1000 := by decide +kernel
+
+theorem scale_nonempty :
+    ({1} : Finset (ZMod (3^2))).card * 1^2 ≤ (3*1-1)*1 := by
+  exact shifted_stepanov_scale (p := 3) (t := 1) (h := 1) (r := 2)
+    (by decide) (by decide) (by decide) (by decide)
+    (by
+      have h := (ZMod.isUnit_iff_coprime 2 (3^2)).mpr (by decide)
+      rw [Nat.cast_ofNat] at h
+      exact h) {1} (by decide +kernel)
+
+theorem small_empty_bound :
+    (∅ : Finset (ZMod (2^2))).card * 2 ≤ (4-1)*1 + ((1-1)*1+(1-1)) + (1-1)*2 := by
+  exact shifted_stepanov_bound (p := 2) (t := 1) (M := 2) (H := 4) (A := 1) (B := 1)
+    (D := 1) (r := 1) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) isUnit_one ∅ (by simp)
+
+theorem sieve_one : (oddFree {1} 1).card = 0 ∧
+    (1:ℚ) * (∏ k ∈ ({1} : Finset ℕ), (1 - 1/(k:ℚ))) ≤ (oddFree {1} 1).card :=
+  ⟨by decide +kernel, oddFree_product (L:=1) (by decide) (by decide)⟩
+
+theorem no_conditions :
+    (oddFree ∅ 5).card = 5 ∧ (halfRows ∅ 5).card = 0 ∧ halfAllowance 4 = 1/16 :=
+  by decide +kernel
+
+theorem parity_overlap :
+    (halfRows {3,6,9} 36).card = 9 ∧
+    ((halfRows {3,6,9} 36).card:ℚ) ≤ 36 * (halfAllowance 1 +
+      ∑ k ∈ ({3,6,9}:Finset ℕ), halfWeight 1 k) :=
+  ⟨by decide +kernel, halfRows_bound (L:=36) (by decide) (by decide) (by decide)⟩
+
+theorem vacuous_period : ((pairHits 0 1093 1093).card:ℚ) ≤ (0:ℚ)^2 * (1/1172) := by
+  exact pairHits_cost_1172 (L := 0) (p := 1093) (r := 1093)
+    ⟨by decide +kernel, by decide, by decide +kernel⟩ (by decide +kernel) (dvd_zero _)
+
+theorem zero_special : (182,0) ∈ pairHits 364 1093 0 := by
+  rw [pairHits, mem_filter, mem_product, mem_range, mem_range]
+  exact ⟨⟨by decide, by decide⟩, by decide +kernel⟩
+
+end Checks.Step

@@ -10,4 +10,5 @@ public import Orders
 public import Pairs
 public import Patterns
 public import SmallOrders
+public import Stepanov
 public import Witnesses
