@@ -7,12 +7,15 @@ import Events
 import Grids
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.ZMod.Basic
+import Mathlib.RingTheory.Polynomial.Cyclotomic.Expand
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 import Moments
+import Orders
 import Pairs
 import Patterns
 import SmallOrders
+import Stepanov
 import Witnesses
 
 namespace Checks.Clip
@@ -2692,3 +2695,846 @@ theorem check3 (a d N B : ℕ) (ha : Odd a) (hd : 0 < d) (hb : d ≤ 10^2423) :
   exact ⟨t,k,b,ht,hb',hk,by simpa using he⟩
 
 end Checks.BlockProgressions
+
+namespace Checks.Gaps
+
+open Erdos11 Finset
+
+private theorem exact_order {p n : ℕ} (hn : 0 < n) (h : 2 ^ n ≡ 1 [MOD p ^ 2])
+    (h' : ∀ q ∈ n.primeFactors, ¬ 2 ^ (n / q) ≡ 1 [MOD p ^ 2]) :
+    squareOrder p = n := by
+  apply orderOf_eq_of_pow_and_pow_div_prime
+  · rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one] at h
+    exact h
+  intro q hq hd he
+  apply h' q (Nat.mem_primeFactors.mpr ⟨hq, hd, hn.ne'⟩)
+  rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+  exact he
+
+private theorem ord3 : squareOrder 3 = 6 := by
+  apply exact_order (by decide) <;> decide +kernel
+
+private theorem ord5 : squareOrder 5 = 20 := by
+  apply exact_order (by decide) <;> decide +kernel
+
+private theorem primes35 : OddPrimes {3, 5} := by
+  simp only [OddPrimes, forall_mem_insert, mem_singleton, forall_eq]
+  decide
+
+private theorem gap35 (c : ℕ → ℕ) :
+    gap {3, 5} c =
+      (↑((range 60).filter fun j => ¬ j ≡ c 3 [MOD 6] ∧ ¬ j ≡ c 5 [MOD 20]).card : ℚ) / 60 := by
+  have hL : coverPeriod {3, 5} = 60 := by
+    change ({3, 5} : Finset ℕ).lcm squareOrder = _
+    rw [lcm_insert, lcm_singleton, ord3, ord5]
+    decide
+  have hm : missed {3, 5} c =
+      ((range 60).filter fun j => ¬ j ≡ c 3 [MOD 6] ∧ ¬ j ≡ c 5 [MOD 20]) := by
+    ext j
+    rw [missed_criterion, mem_filter, mem_range, hL]
+    simp only [forall_mem_insert, mem_singleton, forall_eq, ord3, ord5]
+  rw [gap, hm, hL, Nat.cast_ofNat]
+
+theorem check1 (c : ℕ → ℕ) : gap ∅ c = 1 := by
+  simp [gap, missed, coverPeriod]
+
+theorem check2 : gap {2} (fun _ => 0) = 0 ∧ ¬ ExponentCover {2} (fun _ => 0) := by
+  have hz : squareOrder 2 = 0 := by
+    apply orderOf_eq_zero_iff'.mpr
+    intro n hn he
+    have h : 2 ^ n ≡ 1 [MOD 2 ^ 2] := by
+      rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+      exact he
+    have h' : 2 ^ n ≡ 0 [MOD 2] := Nat.modEq_zero_iff_dvd.mpr (dvd_pow_self 2 hn.ne')
+    exact (by decide : ¬ 0 ≡ 1 [MOD 2]) (h'.symm.trans (h.of_dvd (by decide)))
+  have hL : coverPeriod {2} = 0 := by
+    change ({2} : Finset ℕ).lcm squareOrder = _
+    simp [hz]
+  refine ⟨by simp [gap, hL], ?_⟩
+  intro hc
+  obtain ⟨p,hp,hj⟩ := hc 1
+  obtain rfl := mem_singleton.mp hp
+  change 1 ≡ 0 [MOD squareOrder 2] at hj
+  rw [hz] at hj
+  exact (by decide : ¬ 1 ≡ 0 [MOD 0]) hj
+
+theorem check3 (c : ℕ → ℕ) (h : c 3 = 12) : 0 ∉ missed {3, 5} c := by
+  exact fun hm => (missed_criterion.mp hm).2 3 (by simp) (by rw [h, ord3]; decide)
+
+theorem check4 : (∃ c, gap {3, 5} c ≤ 19 / 24) ∧ (19 : ℚ) / 24 < gap {3, 5} (fun _ => 0) := by
+  constructor
+  · obtain ⟨c,h⟩ := greedy_gap primes35
+    refine ⟨c, h.trans ?_⟩
+    rw [prod_insert (by decide : 3 ∉ ({5} : Finset ℕ)), prod_singleton, ord3, ord5]
+    norm_num
+  · rw [gap35]
+    decide +kernel
+
+private theorem disjoint_hits : gap {3, 5} (fun p => if p = 3 then 12 else 21) = 47 / 60 := by
+  rw [gap35]
+  decide +kernel
+
+theorem check5 {d : ℚ} (h : GapFloor d) : d ≤ 47 / 60 := by
+  rw [← disjoint_hits]
+  exact h _ primes35 _ (by rw [disjoint_hits]; norm_num)
+
+theorem check6 : ∀ c, (5 : ℚ) / 6 ≤ gap {3, 5} c + 1 / 20 := by
+  intro c
+  have h := gap_drop_le (A := {3}) (by simp) primes35 c
+  have m := missing_weight {3} c (by simp only [OddPrimes, mem_singleton, forall_eq]; decide)
+  rw [show ({3, 5} : Finset ℕ) \ {3} = {5} by decide, sum_singleton, ord5] at h
+  rw [sum_singleton, ord3] at m
+  norm_num at h m ⊢
+  linarith
+
+theorem check7 {ε : ℚ} (h : OrderTail 2 ε) : 13 / 60 ≤ ε := by
+  have h' := h {3, 5} primes35 (by simp)
+  rw [sum_insert (by decide : 3 ∉ ({5} : Finset ℕ)), sum_singleton, ord3, ord5] at h'
+  exact le_trans (by norm_num) h'
+
+theorem check8 {ε : ℚ} (h : OrderTail 3 ε) : 1 / 20 ≤ ε := by
+  have h' := h {5} (by simp only [OddPrimes, mem_singleton, forall_eq]; decide) (by simp)
+  rw [sum_singleton, ord5, Nat.cast_ofNat] at h'
+  exact h'
+
+theorem check9 {N : ℕ} {ε : ℚ} (h : OrderTail N ε) : 0 ≤ ε := by
+  simpa using h ∅ (by simp [OddPrimes]) (by simp)
+
+theorem check10 {P : Finset ℕ} (hp : OddPrimes P) (c : ℕ → ℕ) :
+    0 < gap P c ↔ ∃ j : ℕ, ∀ p ∈ P, ¬ 2 ^ j ≡ 2 ^ c p [MOD p ^ 2] := by
+  rw [gap_pos_iff_not_cover hp, ExponentCover]
+  push Not
+  exact exists_congr fun j => forall_congr' fun p => forall_congr' fun ph =>
+    not_congr (pow_two_modEq_iff (hp p ph).1 (hp p ph).2 j (c p)).symm
+
+end Checks.Gaps
+
+namespace Checks.OrderTails
+
+open Erdos11 Finset
+
+theorem check1 (h : ¬Summable orderReciprocal) (N : ℕ) :
+    ∃ p, N < p ∧ Wieferich p := by
+  obtain ⟨P,b,hP,_,_,hlt⟩ := divergent_iff_dense_tails.mp h ∅
+    (by simp [OddPrimes]) (fun _ => 0) N 0 1 le_rfl zero_lt_one
+    (by norm_num [gap, missed, coverPeriod])
+  have hn : P.Nonempty := by
+    by_contra! he
+    norm_num [he, gap, missed, coverPeriod] at hlt
+  obtain ⟨p,hp⟩ := hn
+  exact ⟨p,(hP p hp).1,(hP p hp).2.2⟩
+
+theorem check2 : orderReciprocal 0 = 0 ∧ orderReciprocal 1 = 0 ∧ orderReciprocal 2 = 0 ∧
+    orderReciprocal 9 = 0 := by
+  have ht : ¬ Odd (2 : ℕ) := by rw [Nat.odd_iff]; decide
+  have hn : ¬ Nat.Prime 9 := by decide
+  simp [orderReciprocal, ht, hn, show ¬ Nat.Prime 1 by decide]
+
+theorem check3 (N : ℕ) {d : ℚ} (h : d < 0) : ¬ OrderTail N d := by
+  intro ht
+  have he := ht ∅ (by simp [OddPrimes]) (by simp)
+  simp at he
+  exact h.not_ge he
+
+theorem check4 (d : ℚ) (h : 1 < d) : ¬ GapFloor d := by
+  intro ht
+  have he := ht ∅ (by simp [OddPrimes]) id (by norm_num [gap, missed, coverPeriod])
+  norm_num [gap, missed, coverPeriod] at he
+  exact h.not_ge he
+
+theorem check5 (A : Finset ℕ) (ha : OddPrimes A) (c : ℕ → ℕ) (hg : 0 < gap A c)
+    (N : ℕ) (h : ¬Summable orderReciprocal) :
+    ∃ (P : Finset ℕ) (b : ℕ → ℕ), P.Nonempty ∧
+      (∀ p ∈ P, N < p ∧ p ∉ A ∧ Wieferich p) ∧
+      (∀ q ∈ A, b q = c q) ∧ gap A c / 2 < gap (A ∪ P) b ∧ gap (A ∪ P) b < gap A c := by
+  obtain ⟨P,b,hP,he,h₁,h₂⟩ := divergent_iff_dense_tails.mp h A ha c N (gap A c / 2)
+    (gap A c) (by linarith) (by linarith) le_rfl
+  refine ⟨P,b,?_,hP,he,h₁,h₂⟩
+  by_contra! h0
+  have hm : missed A b = missed A c := by
+    ext j
+    rw [missed_criterion,missed_criterion]
+    exact and_congr_right fun _ => forall_congr' fun p => forall_congr' fun hp => by rw [he p hp]
+  simp [h0, gap, hm] at h₂
+
+theorem check6 (h : ¬Summable orderReciprocal) :
+    ¬ ∃ N : ℕ, ∃ d ε : ℚ, 0 < ε ∧ ε < d ∧ SmallGapFloor N d ∧ OrderTail N ε := by
+  intro ht
+  obtain ⟨d,hd,hg⟩ := uniform_positive_gap_iff.mpr ht
+  exact h (hg.summable hd)
+
+theorem check7 (h : ¬Summable orderReciprocal) :
+    ¬ ∃ N : ℕ, ∃ d ε : ℚ, 0 < ε ∧ ε < d ∧
+      (∀ P, OddPrimes P → (∀ p ∈ P, p ≤ N) → ∀ c, d ≤ gap P c) ∧ OrderTail N ε := by
+  intro ht
+  obtain ⟨d,hd,hg⟩ := uniform_gap_iff.mpr ht
+  exact h ((show GapFloor d from fun P hp c _ => hg P hp c).summable hd)
+
+theorem check8 (h : Summable orderReciprocal) (ε : ℚ) (he : 0 < ε) :
+    ∃ N, ∀ P : Finset ℕ, OddPrimes P → (∀ p ∈ P, N < p) → ∀ c, 1 - ε ≤ gap P c := by
+  obtain ⟨_,_,hm⟩ := order_tail_iff_summable.mpr h
+  obtain ⟨N,hN⟩ := hm.cauchy he
+  exact ⟨N,fun P hp hP c => (sub_le_sub_left (hN P hp hP) 1).trans (missing_weight P c hp)⟩
+
+theorem check9 (h : ¬ Summable orderReciprocal) (c : ℕ → ℕ) (N : ℕ) :
+    ∃ (P : Finset ℕ) (b : ℕ → ℕ), (∀ p ∈ P, N < p ∧ p ≠ 3 ∧ Wieferich p) ∧
+      b 3 = c 3 ∧ 1 / 2 < gap ({3} ∪ P) b ∧ gap ({3} ∪ P) b < 2 / 3 := by
+  have ha : OddPrimes {3} := by
+    intro p hp
+    obtain rfl := mem_singleton.mp hp
+    exact ⟨by decide, ⟨1,rfl⟩⟩
+  have hw : ¬Wieferich 3 := fun w => (by decide : ¬ 2^(3-1) ≡ 1 [MOD 3^2]) w.2.2
+  have hg := gap_lower ha c
+  simp [wieferichMass, filter_singleton, hw] at hg
+  obtain ⟨P,b,hP,he,hl,hu⟩ := divergent_iff_dense_tails.mp h _ ha c N (1/2) (2/3)
+    (by norm_num) (by norm_num) (by linarith)
+  exact ⟨P,b,by simpa using hP,he 3 (mem_singleton_self _),hl,hu⟩
+
+end Checks.OrderTails
+
+namespace Checks.Dyadic
+
+open Erdos11 Finset Filter
+
+theorem exactDyadicException (k : ℕ) (hk : 3 ≤ k) (P : Finset ℕ) (hp : OddPrimes P)
+    (ht : ∀ p ∈ P, squareOrder p ≤ 2^k) (A : Finset ℕ) (ha : A ⊆ P) (c : ℕ → ℕ)
+    (hm : (32:ℝ)*k*(gap A c:ℝ) ≤ Real.exp (∑ p ∈ P \ A, 1/(squareOrder p:ℝ))) :
+    ∃ n : ℕ, 2^(2^(3*k)) < n ∧ n < 2^(2^(3*k)+1) ∧ Odd n ∧
+      ∀ x j : ℕ, Squarefree x → n ≠ x + 2^j := by
+  obtain ⟨B,b,hB,hcover,hw⟩ := cheap_run_of_gap_mass hk P hp ht A ha c hm
+  obtain ⟨n,hl,_,h⟩ := exceptions_of_run (r := 1) hB hcover le_rfl (by simpa)
+  obtain ⟨hu,ho,hn⟩ := h 0 (by decide)
+  rw [mul_zero, add_zero] at hu ho hn
+  exact ⟨n,hl,hu,ho,fun x j hx he => hn ⟨x,j,hx,he⟩⟩
+
+theorem excludeAllFiniteCovers (h : erdos_11) (P : Finset ℕ) (hp : OddPrimes P)
+    (c : ℕ → ℕ) : ¬ExponentCover P c := by
+  obtain ⟨k,hk,hk'⟩ := ((gap_of_erdos_11 h).and (eventually_ge_atTop (P.sup squareOrder))).exists
+  have hm := hk P hp (fun p ph => (le_sup (f := squareOrder) ph).trans
+    (hk'.trans Nat.lt_two_pow_self.le)) c
+  intro hc
+  rw [gap_eq_zero_of_cover hc] at hm
+  norm_num at hm
+
+theorem check1 (h : erdos_11) :
+    ∃ B : ℕ, ∀ T : ℕ, B < T → ∀ P : Finset ℕ, OddPrimes P →
+      (∀ p ∈ P, squareOrder p ≤ T) → ∀ c, 0 < gap P c → 1/(T:ℚ) < gap P c :=
+  threshold_of_erdos_11 h
+
+theorem check2 : ∃ p : ℕ, p.Prime ∧ Odd p ∧ orderOf (2 : ZMod p) = 163 :=
+  primitive_two (by decide) (by decide)
+
+theorem check3 : (2:ℕ)^2 ∣ ∑ i ∈ range 2, 3^i := by
+  norm_num [sum_range_succ]
+
+theorem check4 : ¬(3:ℕ)^2 ∣ ∑ i ∈ range 3, 1^i :=
+  geometric_square Nat.prime_three (by decide) (by decide) le_rfl
+
+end Checks.Dyadic
+
+namespace Checks.Cyclotomic
+
+open Erdos11 Finset Filter Polynomial
+
+theorem check1 : Real.log (Real.log (1+1:ℝ)) - 1 ≤ 0 := by
+  simpa using prime_reciprocal_lower (N:=1) le_rfl
+
+theorem check2 : (freeOrders 0).card = 0 := by simp [freeOrders]
+
+theorem check3 : ∃ p : ℕ, p.Prime ∧ Odd p ∧ orderOf (2:ZMod p) = 10 :=
+  primitive_two (by decide) (by decide)
+
+theorem squarefreeButSupported : Squarefree (cycloTwo 6) ∧ ¬freeOrder 6 := by
+  have ho : Odd 3 := by decide
+  have hd : orderOf (2 : ZMod 3) = 2 := by
+    rcases (Nat.dvd_prime Nat.prime_two).mp (prime_order_dvd Nat.prime_three ho) with h|h
+    · have hv := (order_dvd_mersenne 3 1).mp (dvd_of_eq h)
+      norm_num at hv
+    exact h
+  have hu := ordinary_order_dvd Nat.prime_three ho (by unfold Wieferich; decide)
+  rw [hd] at hu
+  have he : squareOrder 3 = 6 := Nat.dvd_antisymm (squareOrder_dvd Nat.prime_three ho) hu
+  have h6 : cycloTwo 6 = 3 := by
+    norm_num [cycloTwo,cyclotomic_six]
+  rw [h6]
+  exact ⟨Nat.prime_three.squarefree,fun hf => hf 3 Nat.prime_three ho he⟩
+
+theorem unboundedOddOrders (h : ∀ᶠ n : ℕ in atTop, Odd n →
+    ∃ k j : ℕ, Squarefree k ∧ n = k + 2^j) (N : ℕ) :
+    ∃ p q r : ℕ, p.Prime ∧ Odd p ∧ ¬ (2^(p-1) ≡ 1 [MOD p^2]) ∧
+      q.Prime ∧ r.Prime ∧ N < q ∧ q < r ∧ r < p ∧ orderOf (2:ZMod p) = q*r ∧ Squarefree (cycloTwo (q*r)) := by
+  obtain ⟨p,q,r,hp,ho,hw,hq,hr,h1,h2,h3,he,hs⟩ := unbounded_ordinary_semiprime h N
+  exact ⟨p,q,r,hp,ho,fun he => hw ⟨hp,ho,he⟩,hq,hr,h1,h2,h3,he,hs⟩
+
+theorem nonCoprimeProgression (h : erdos_11) (N : ℕ) :
+    ∃ p j : ℕ, N < j ∧ N < p ∧ p.Prime ∧ Odd p ∧ ¬Wieferich p ∧
+      orderOf (2:ZMod p) = 6*j ∧ Squarefree (cycloTwo (6*j)) := by
+  obtain ⟨p,j,hj,hp,ho,hw,he,hs⟩ := progression_ordinary h (m:=6) (by decide) 0 N
+  rw [zero_add] at he hs
+  have hd := prime_order_dvd hp ho
+  rw [he] at hd
+  have hb := Nat.le_of_dvd (Nat.sub_pos_of_lt hp.one_lt) hd
+  exact ⟨p,j,hj,by omega,hp,ho,hw,he,hs⟩
+
+theorem supplyContrapositive (hs : ∀ᶠ k : ℕ in atTop,
+    32*k*((freeOrders (2^k)).card+1) ≤ 2^k+1) : ¬erdos_11 := by
+  intro h
+  obtain ⟨k,hk,hb⟩ := (hs.and (order_supply_of_erdos_11 h)).exists
+  exact hk.not_gt hb
+
+theorem cycloContrapositive (hs : ∃ᶠ k : ℕ in atTop,
+    32*k*((squarefreeCyclo (2^k)).card+1) ≤ 2^k+1) : ¬erdos_11 := by
+  intro h
+  exact hs ((cyclo_supply_of_erdos_11 h).mono fun _ hk => hk.1.not_ge)
+
+end Checks.Cyclotomic
+
+namespace Checks.Six
+
+open Erdos11
+
+theorem no_primitive_six (p : ℕ) (hp : Nat.Prime p) : orderOf (2 : ZMod p) ≠ 2*3 := by
+  intro h
+  have hd : p ∣ 2^(2*3)-1 := (order_dvd_mersenne p (2*3)).mp (dvd_of_eq h)
+  rw [show (2:ℕ)^(2*3)-1 = 3^2*7 by decide] at hd
+  rcases hp.dvd_mul.mp hd with h1|h1
+  · have he := (Nat.prime_dvd_prime_iff_eq hp (by decide : Nat.Prime 3)).mp
+      (hp.dvd_of_dvd_pow h1)
+    subst p
+    have hh := (order_dvd_mersenne 3 2).mpr (by decide)
+    rw [h] at hh
+    exact (by decide : ¬(2:ℕ)*3 ∣ 2) hh
+  have he := (Nat.prime_dvd_prime_iff_eq hp (by decide : Nat.Prime 7)).mp h1
+  subst p
+  have hh := (order_dvd_mersenne 7 3).mpr (by decide)
+  rw [h] at hh
+  exact (by decide : ¬(2:ℕ)*3 ∣ 3) hh
+
+end Checks.Six
+
+namespace Checks.Supply
+
+open Erdos11 Finset Filter Polynomial
+
+theorem arbitrarily_many (h : ∀ᶠ n : ℕ in atTop,
+    Odd n → ∃ m i : ℕ, Squarefree m ∧ n = m+2^i) (N : ℕ) :
+    ∃ S D : Finset ℕ, N < S.card ∧ N < D.card ∧
+    (∀ p ∈ S, p.Prime ∧ Odd p ∧ ¬(2^(p-1) ≡ 1 [MOD p^2])) ∧
+    (∀ d ∈ D, 1 ≤ d ∧ Squarefree ((cyclotomic d ℤ).eval 2).natAbs) := by
+  classical
+  obtain ⟨k,⟨hs,ho⟩,hk⟩ := ((cyclo_supply_of_erdos_11 h).and
+    (eventually_ge_atTop (32*(N+2)))).exists
+  have hp (d : ℕ) (hd : 5 ≤ d) : d^2 ≤ (2:ℕ)^d := by
+    induction d,hd using Nat.le_induction with
+    | base => decide
+    | succ d h ih => rw [pow_succ (2:ℕ)]; nlinarith
+  have he : 32*k*(N+2) ≤ 2^k := by
+    rw [mul_comm 32 k,mul_assoc]
+    exact (Nat.mul_le_mul_left k hk).trans (by rw [← pow_two]; exact hp k (by omega))
+  have hu := Nat.lt_of_mul_lt_mul_left (show 32*k*(N+2) < 32*k*((ordinaryPrimes (2^k)).card+2) by omega)
+  have hv := Nat.lt_of_mul_lt_mul_left (show 32*k*(N+2) < 32*k*((squarefreeCyclo (2^k)).card+1) by omega)
+  refine ⟨ordinaryPrimes (2^k),squarefreeCyclo (2^k),by omega,by omega,?_,?_⟩
+  · intro p hp
+    obtain ⟨_,hp,ho,hw,_⟩ := mem_filter.mp hp
+    exact ⟨hp,ho,fun h => hw ⟨hp,ho,h⟩⟩
+  intro d hd
+  obtain ⟨hi,hs⟩ := mem_filter.mp hd
+  exact ⟨(mem_Icc.mp hi).1,hs⟩
+
+theorem failure_at_scale {k : ℕ} (hk : 3 ≤ k)
+    (hl : 32*k*((ordinaryPrimes (2^k)).card+2) ≤ 2^k+1) :
+    ∃ n : ℕ, 2^(2^(3*k)) < n ∧ n < 2^(2^(3*k)+1) ∧ Odd n ∧
+      ∀ m i : ℕ, Squarefree m → n ≠ m+2^i := by
+  obtain ⟨n,ha,hb,ho,hno⟩ :=
+    (cyclo_supply_dichotomy hk).resolve_left (fun h => h.2.not_ge hl)
+  exact ⟨n,ha,hb,ho,fun m i h he => hno ⟨m,i,h,he⟩⟩
+
+end Checks.Supply
+
+namespace Checks.Progressions
+
+open Erdos11 Finset Filter
+
+theorem ordinary_primes_one_mod (h : ∀ᶠ n : ℕ in atTop,
+    Odd n → ∃ b i : ℕ, Squarefree b ∧ n = b+2^i) {m : ℕ} (hm : 0 < m) (N : ℕ) :
+    ∃ p : ℕ, N < p ∧ p.Prime ∧ p ≡ 1 [MOD m] ∧ ¬(2^(p-1) ≡ 1 [MOD p^2]) ∧
+      m ∣ orderOf (2:ZMod p) := by
+  obtain ⟨p,j,hj,hp,ho,hw,he,_⟩ := progression_ordinary h hm 0 N
+  rw [zero_add] at he
+  have hd := prime_order_dvd hp ho
+  rw [he] at hd
+  have hu := Nat.le_of_dvd (Nat.sub_pos_of_lt hp.one_lt) hd
+  have hl := Nat.le_mul_of_pos_left j hm
+  refine ⟨p,by omega,hp,?_,fun h => hw ⟨hp,ho,h⟩,he ▸ dvd_mul_right ..⟩
+  exact ((Nat.modEq_iff_dvd' hp.one_lt.le).mpr ((dvd_mul_right m j).trans hd)).symm
+
+theorem exact_order_five_mod_twelve (h : erdos_11) (N : ℕ) :
+    ∃ p : ℕ, p.Prime ∧ Odd p ∧ ¬Wieferich p ∧ N < orderOf (2:ZMod p) ∧
+      orderOf (2:ZMod p) % 12 = 5 ∧
+      Squarefree ((Polynomial.cyclotomic (orderOf (2:ZMod p)) ℤ).eval 2).natAbs := by
+  obtain ⟨p,j,hj,hp,ho,hw,he,hs⟩ := progression_ordinary h (m:=12) (by decide) 5 N
+  refine ⟨p,hp,ho,hw,?_,?_,?_⟩
+  · omega
+  · omega
+  rw [he]
+  exact hs
+
+end Checks.Progressions
+
+namespace Checks.Mersenne
+
+open Erdos11 Finset Filter
+
+theorem ordinaryAt_iff_simple_factor {q : ℕ} (hq : q.Prime) :
+    ordinaryAt q ↔ ∃ p : ℕ, p.Prime ∧ p ∣ 2^q-1 ∧ ¬p^2 ∣ 2^q-1 := by
+  constructor
+  · rintro ⟨p,hp,ho,hw,he⟩
+    refine ⟨p,hp,(order_dvd_mersenne p q).mp (dvd_of_eq he),?_⟩
+    have hqp := prime_order_dvd hp ho
+    rw [he] at hqp
+    intro hd
+    have ht := ((order_dvd_mersenne (p^2) q).mpr hd).trans hqp
+    exact hw ⟨hp,ho,((Nat.modEq_iff_dvd' (Nat.two_pow_pos _)).mpr
+      ((order_dvd_mersenne (p^2) _).mp ht)).symm⟩
+  rintro ⟨p,hp,hd,hs⟩
+  have ho : Odd p := by
+    apply hp.odd_of_ne_two
+    rintro rfl
+    have := dvd_pow_self 2 hq.ne_zero
+    have := Nat.two_pow_pos q
+    omega
+  have ht := (order_dvd_mersenne p q).mpr hd
+  have he := (Nat.dvd_prime hq).mp ht |>.resolve_left (fun he =>
+    hp.not_dvd_one ((order_dvd_mersenne p 1).mp (dvd_of_eq he)))
+  exact ⟨p,hp,ho,fun hw => hs ((order_dvd_mersenne (p^2) q).mp
+    (dvd_of_eq ((wieferich_prime_order_eq hw).symm.trans he))),he⟩
+
+open scoped Classical in
+theorem ordinary_prime_weight_relative (h : erdos_11) :
+    ∀ᶠ k : ℕ in atTop, ∀ M : ℕ,
+      (∑ q ∈ exponentPrimes M k, 1/(q:ℝ)) - M - 2 - Real.log 32 <
+      2 * ∑ q ∈ (exponentPrimes M k).filter ordinaryAt, 1/(q:ℝ) := by
+  classical
+  refine ((ordinary_prime_weight h).and ((missed_prime_weight h).and (eventually_ge_atTop 1))).mono ?_
+  rintro k ⟨ha,hb,hk⟩ M
+  have hu := hb ((exponentPrimes M k).filter (fun q => ¬ordinaryAt q)) (by
+    intro q hq
+    obtain ⟨hq,hno⟩ := mem_filter.mp hq
+    obtain ⟨hi,hp⟩ := mem_filter.mp (mem_filter.mp hq).1
+    exact ⟨hp,(mem_Icc.mp hi).2,hno⟩)
+  rw [Real.log_mul (by norm_num) (by exact_mod_cast (show k ≠ 0 by omega))] at hu
+  have ht := sum_filter_add_sum_filter_not (exponentPrimes M k) ordinaryAt (fun q => (1:ℝ)/q)
+  linarith [ha M]
+
+end Checks.Mersenne
+
+namespace Checks.Orders
+
+set_option autoImplicit false
+open Finset Filter Erdos11
+open scoped Classical
+
+theorem check1 : ordinaryBlock 1 1 ∧ ¬ordinaryCyclo 1 ∧ ¬ordinaryBlock 3 2 := by
+  refine ⟨fun d hd _ hu => by omega, ?_, ?_⟩
+  · rintro ⟨_,⟨p,hp,_,he⟩,_⟩
+    exact hp.not_dvd_one ((order_dvd_mersenne p 1).mp (dvd_of_eq he))
+  intro h
+  obtain ⟨_,⟨p,hp,_,he⟩,_⟩ := h 6 (by decide) (by decide) le_rfl
+  have hd : p ∣ (2^2-1)*(2^2-1)*(2^3-1) :=
+    (order_dvd_mersenne p 6).mp (dvd_of_eq he)
+  have hn (i : ℕ) (h : ¬6 ∣ i) (hd : p ∣ 2^i-1) : False :=
+    h (he ▸ (order_dvd_mersenne p i).mpr hd)
+  exact (hp.dvd_mul.mp hd).elim
+    (fun h => (hp.dvd_mul.mp h).elim (hn 2 (by decide)) (hn 2 (by decide))) (hn 3 (by decide))
+
+theorem check2 (h : erdos_11) :
+    ∀ᶠ k : ℕ in atTop, ∀ m N : ℕ, 0 < m → m*N ≤ 2^k → (32*k)^m ≤ N+1 →
+      ∃ i ∈ Icc 1 N, ordinaryBlock m i := by
+  refine (ordinary_blocks h).mono ?_
+  intro k hk m N hm hN ht
+  have hb := hk m N hm hN
+  by_contra! hn
+  rw [filter_false_of_mem hn,card_empty,zero_add,mul_one] at hb
+  exact hb.not_ge ht
+
+theorem check3 (h : erdos_11) (m N : ℕ) (hm : 0 < m) :
+    ∃ d : ℕ, N < d ∧ ∀ j : ℕ, j < m → ordinaryCyclo (d+j) := by
+  obtain ⟨i,hi,hb⟩ := late_ordinary_block h hm (N+1)
+  have := Nat.le_mul_of_pos_left (i-1) hm
+  refine ⟨m*(i-1)+1, by omega, ?_⟩
+  intro j hj
+  have he : m*i = m*(i-1)+m := by rw [← mul_add_one,Nat.sub_add_cancel (by omega)]
+  exact hb _ (by omega) (by omega) (by omega)
+
+theorem check4 (H : ∀ n : ℕ, Odd n → 1 < n → ∃ k l : ℕ, Squarefree k ∧ n = k + 2 ^ l) :
+    {p : ℕ | p.Prime ∧ ¬ 2 ^ p ≡ 2 [MOD p ^ 2]}.Infinite :=
+  erdos_11.variants.granville_soundararajan H
+
+theorem check5 : ordinaryCyclo (3*7) ∧ ¬freeOrder (3*7) ∧ ¬Squarefree ((2:ℕ)^(3*7)-1) := by
+  have h3 := cycloTwo_prod (n:=3) (by decide)
+  rw [show Nat.divisors 3 = insert 3 (Nat.divisors 1) by decide,prod_insert (by decide),
+    cycloTwo_prod (by decide)] at h3
+  have h21 := cycloTwo_prod (n:=21) (by decide)
+  rw [show Nat.divisors 21 = insert 21 (insert 3 (Nat.divisors 7)) by decide,
+    prod_insert (by decide),prod_insert (by decide),cycloTwo_prod (by decide),
+    show cycloTwo 3 = 7 from Nat.eq_of_mul_eq_mul_right (by decide : 0 < 1) h3] at h21
+  refine ⟨(ordinaryCyclo_iff_squarefree (by decide) (by decide)).mpr ?_,?_,?_⟩
+  · have he : cycloTwo (3*7) = 7*337 := Nat.eq_of_mul_eq_mul_right (by decide : 0 < 889) h21
+    rw [he,Nat.squarefree_mul (by decide)]
+    exact ⟨(by decide : Nat.Prime 7).squarefree,(by decide +kernel : Nat.Prime 337).squarefree⟩
+  · intro h
+    apply h 7 (by decide) (by decide)
+    apply orderOf_eq_of_pow_and_pow_div_prime
+    · decide +kernel
+    intro p hp hd he
+    have hn : ∀ r ∈ Nat.primeFactors 21, ¬7^2 ∣ 2^(21/r)-1 := by decide +kernel
+    exact hn p (Nat.mem_primeFactors.mpr ⟨hp,hd,by decide⟩)
+      ((order_dvd_mersenne _ _).mp (orderOf_dvd_iff_pow_eq_one.mpr he))
+  intro hs
+  exact Nat.squarefree_iff_prime_squarefree.mp hs 7 (by decide) (by decide)
+
+end Checks.Orders
+
+namespace Checks.Mixed
+
+open Erdos11
+
+theorem check1 : ordinaryAt 364 ∧ ¬ordinaryCyclo 364 ∧ ¬freeOrder 364 := by
+  have hw : Wieferich 1093 := by unfold Wieferich; decide +kernel
+  have he := (wieferich_prime_order_eq hw).trans known_square_orders.1
+  refine ⟨⟨4733,by norm_num,by decide,?_,?_⟩,
+    fun h => h.2.2 1093 hw.1 hw.2.1 he hw,
+    fun h => h 1093 hw.1 hw.2.1 known_square_orders.1⟩
+  · intro h
+    exact (by decide +kernel : ¬2^(4733-1) ≡ 1 [MOD 4733^2]) h.2.2
+  apply orderOf_eq_of_pow_and_pow_div_prime
+  · exact orderOf_dvd_iff_pow_eq_one.mp ((order_dvd_mersenne 4733 364).mpr (by decide +kernel))
+  intro q hq hd hx
+  have hn : ∀ r ∈ Nat.primeFactors 364, ¬4733 ∣ 2^(364/r)-1 := by decide +kernel
+  exact hn q (Nat.mem_primeFactors.mpr ⟨hq,hd,by decide⟩)
+    ((order_dvd_mersenne _ _).mp (orderOf_dvd_iff_pow_eq_one.mpr hx))
+
+end Checks.Mixed
+
+namespace Checks.SquareSieve
+
+open Erdos11 Erdos11.SquareSieve
+
+theorem check1 : ∀ n : ℕ, Odd n → n < 10^7 → 1 < n →
+    ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l :=
+  erdos_11.variants.finite_bound1
+
+theorem check2 (n : ℕ) (hn : Odd n) (hu : n < 10^7) (hl : 1 < n) :
+    ∃ k l : ℕ, Squarefree k ∧ 1 ≤ l ∧ l ≤ 6 ∧ n = k + 2^l :=
+  (six_iff hn hl (by omega)).mpr (by omega)
+
+theorem check3 (j t : ℕ) (hj : j < 16) (ht : t < 32 ∨ 524256 ≤ t ∧ t < 524288) :
+    ∃ k l : ℕ, Squarefree k ∧ 1 ≤ l ∧ l ≤ 6 ∧ 2*(j*524288+t)+3 = k + 2^l := by
+  have ho : Odd (2*(j*524288+t)+3) := Nat.odd_iff.mpr (by omega)
+  exact (six_iff ho (by omega) (by omega)).mpr (by omega)
+
+theorem check4 : Squarefree (10329790 : ℕ) ∧ Squarefree (10329663 : ℕ) := by
+  have ho : Odd (10329791 : ℕ) := ⟨5164895,rfl⟩
+  have bad := mt (six_iff ho (by decide) (by decide)).mp (not_not.mpr rfl)
+  obtain ⟨k,b,hk,hb,he⟩ := six ho (by decide) (by decide)
+  obtain ⟨m,a,hm,ha,ha',hf⟩ := seven ho (by decide) (by decide)
+  have eb : b = 0 := by
+    by_contra h
+    exact bad ⟨k,b,hk,by omega,hb,he⟩
+  have ea : a = 7 := by
+    by_contra h
+    exact bad ⟨m,a,hm,ha,by omega,hf⟩
+  subst b a
+  rw [show k = 10329790 by omega] at hk
+  rw [show m = 10329663 by omega] at hm
+  exact ⟨hk,hm⟩
+
+theorem check5 (N : ℕ) :
+    (∀ n : ℕ, Odd n → 1 < n → n ≤ N →
+      ∃ m b : ℕ, Squarefree m ∧ b ≤ 5 ∧ n = m + 2^b) ↔ N < 434977 := by
+  constructor
+  · intro h
+    by_contra! hn
+    obtain ⟨m,b,hs,hb,he⟩ := h 434977 ⟨217488,rfl⟩ (by decide) hn
+    exact six_sharp ⟨m,b,hs,by omega,he⟩
+  intro h n ho hl hu
+  obtain ⟨m,b,hs,_,hb,he⟩ := five ho hl (by omega)
+  exact ⟨m,b,hs,hb,he⟩
+
+theorem check6 (N : ℕ) :
+    (∀ n : ℕ, Odd n → 1 < n → n ≤ N →
+      ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 6 ∧ n = m + 2^b) ↔ N < 10329791 := by
+  constructor
+  · intro h
+    by_contra! hn
+    have ho : Odd (10329791 : ℕ) := ⟨5164895,rfl⟩
+    exact (six_iff ho (by decide) (by decide)).mp (h _ ho (by decide) hn) rfl
+  intro h n ho hl hu
+  exact (six_iff ho hl (by omega)).mpr (by omega)
+
+theorem check7 : Squarefree (434913 : ℕ) ∧
+    ¬∃ k b : ℕ, Squarefree k ∧ b < 6 ∧ 434977 = k + 2^b := by
+  have bad : ∀ b : Fin 6, ¬Squarefree (434977-2^b.val : ℕ) := by decide +kernel
+  have sharp : ¬∃ k b : ℕ, Squarefree k ∧ b < 6 ∧ 434977 = k + 2^b := by
+    rintro ⟨k,b,hk,hb,he⟩
+    apply bad ⟨b,hb⟩
+    simpa only [he,Nat.add_sub_cancel]
+  obtain ⟨k,b,hk,hb,he⟩ := six (n := 434977) ⟨217488,rfl⟩ (by decide) (by decide)
+  have h : b = 6 := by
+    by_contra h
+    exact sharp ⟨k,b,hk,by omega,he⟩
+  subst b
+  rw [show k = 434913 by omega] at hk
+  exact ⟨hk,sharp⟩
+
+theorem check8 :
+    ∃ k b : ℕ, Squarefree k ∧ 1 ≤ b ∧ b ≤ 6 ∧ b < 24 ∧ 33554433 = k + 2^24 + 2^b := by
+  obtain ⟨k,b,hk,hl,hu,he⟩ := (six_iff (n := 16777217) ⟨8388608,rfl⟩
+    (by decide) (by decide)).mpr (by decide)
+  exact ⟨k,b,hk,hl,hu,by omega,by omega⟩
+
+theorem check9 (n : ℕ) (hn : Odd n) (lo : 16760835 ≤ n) (hi : n < 17179869184) :
+    ∃ (k : ℕ) (S : Finset ℕ), Squarefree k ∧ S.card = 11 ∧
+      (∀ j ∈ S, 1 ≤ j ∧ j < 34) ∧ (S.filter (fun i => i ≤ 13)).card = 1 ∧
+      n = k + ∑ i ∈ S, 2^i :=
+  prescribed_distinct (r := 10) short_range (by decide) hn (by omega) (by omega)
+
+theorem check10 (n : ℕ) (ho : Odd n) (hu : n ≤ 33554433) :
+    (∃ m a b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b < a ∧ n = m + 2^a + 2^b) ↔ 7 ≤ n := by
+  constructor
+  · rintro ⟨m,a,b,hs,hb,ha,he⟩
+    have hm := hs.ne_zero
+    have hb' := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hb
+    have ha' := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (show 2 ≤ a by omega)
+    omega
+  intro hl
+  obtain ⟨m,b,hs,hb,_,ha,_,he⟩ := two_distinct ho hl hu
+  exact ⟨m,_,b,hs,hb,ha,he⟩
+
+theorem check11 : Two 3 ∧ Two 5 ∧ Two 33554433 :=
+  ⟨two ⟨1,rfl⟩ (by decide) (by decide), two ⟨2,rfl⟩ (by decide) (by decide),
+   two ⟨16777216,rfl⟩ (by decide) (by decide)⟩
+
+theorem check12 (n : ℕ) (ho : Odd n) (hl : 257 ≤ n) (hu : n ≤ 259) :
+    ∃ m a b : ℕ, Squarefree m ∧ 7 ≤ a ∧ a ≤ 8 ∧ 1 ≤ b ∧ b ≤ 7 ∧ b < a ∧
+      n = m + 2^a + 2^b := by
+  obtain ⟨m,b,hs,hb,hb',ha,_,he⟩ := two_distinct ho (by omega) (by omega)
+  have h : 7 ≤ (n-2).log2 ∧ (n-2).log2 ≤ 8 := by
+    rw [Nat.odd_iff] at ho
+    rcases show n = 257 ∨ n = 259 by omega with rfl | rfl <;> decide
+  exact ⟨m,_,b,hs,h.1,h.2,hb,hb',ha,he⟩
+
+theorem check13 : ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 7 ∧ 33554433 = m + 2^24 + 2^b := by
+  obtain ⟨m,b,hs,hb,hb',_,_,he⟩ := two_distinct (n := 33554433) ⟨16777216,rfl⟩
+    (by decide) (by decide)
+  exact ⟨m,b,hs,hb,hb',he⟩
+
+theorem check14 (n : ℕ) (hn : ¬4 ∣ n) (hl : 1 < n) (hu : n ≤ 16777218) :
+    ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l :=
+  not_four_dvd hn hl (.inl hu)
+
+theorem check15 : One 2 ∧ One 16777218 ∧ One 33554434 :=
+  ⟨not_four_dvd (by decide) (by decide) (.inl (by decide)),
+   not_four_dvd (by decide) (by decide) (.inl (by decide)),
+   not_four_dvd (by decide) (by decide) (.inr ⟨⟨16777217,rfl⟩,by decide⟩)⟩
+
+theorem check16 : ∃ k b : ℕ, Squarefree k ∧ 8 ≤ b ∧ 20659582 = k + 2^b := by
+  obtain ⟨k,b,hs,he⟩ := not_four_dvd (n := 20659582) (by decide) (by decide)
+    (.inr ⟨⟨10329791,rfl⟩,by decide⟩)
+  refine ⟨k,b,hs,?_,he⟩
+  by_contra! h
+  have bad : ∀ i : Fin 8, ¬Squarefree (20659582-2^i.val : ℕ) := by decide +kernel
+  apply bad ⟨b,h⟩
+  simpa only [he,Nat.add_sub_cancel]
+
+theorem check17 (n : ℕ) (hn : Odd n) (hl : 7 ≤ n) (hu : n ≤ 33554433) :
+    (let a := (n-2).log2
+     ∃ k b : ℕ, Squarefree k ∧ 1 ≤ b ∧ b ≤ 6 ∧ b < a ∧ n = k + 2^a + 2^b) ↔
+      n ≠ 27107007 := by
+  constructor
+  · rintro ⟨k,b,hk,hb,hb',_,he⟩ rfl
+    have ho : Odd (10329791 : ℕ) := ⟨5164895,rfl⟩
+    change 27107007 = k + 2^24 + 2^b at he
+    exact (six_iff ho (by decide) (by decide)).mp ⟨k,b,hk,hb,hb',by omega⟩ rfl
+  intro h
+  let a := (n-2).log2
+  obtain ⟨m,b,hm,hb,_,hba,ha,he⟩ := two_distinct hn hl hu
+  change b < a at hba
+  change a ≤ 24 at ha
+  by_cases hs : a ≤ 7
+  · exact ⟨m,b,hm,hb,by omega,hba,he⟩
+  have lo : 2^a ≤ n-2 := Nat.log2_self_le (by omega)
+  have hi : n-2 < 2^(a+1) := Nat.lt_log2_self
+  rw [pow_succ] at hi
+  have ho : Odd (n-2^a) := by
+    obtain ⟨i,hi⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : a ≠ 0)
+    rw [Nat.odd_iff] at hn ⊢
+    rw [hi,pow_succ] at lo ⊢
+    omega
+  have hx : n-2^a ≠ 10329791 := by
+    by_cases heq : a = 24
+    · rw [heq]
+      omega
+    have := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (show a ≤ 23 by omega)
+    omega
+  have ht := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) ha
+  obtain ⟨k,c,hk,hc,hc',he'⟩ := (six_iff ho (by omega) (by omega)).mpr hx
+  exact ⟨k,c,hk,hc,hc',show c < a by omega,show n = k + 2^a + 2^c by omega⟩
+
+theorem check18 (n : ℕ) (hn : Even n) (hd : ¬4 ∣ n) (hu : n ≤ 33554434) :
+    (∃ k b : ℕ, Squarefree k ∧ b ≤ 7 ∧ n = k + 2^b) ↔ n ≠ 20659582 := by
+  constructor
+  · rintro ⟨k,b,hk,hb,he⟩ rfl
+    have bad : ∀ i : Fin 8, ¬Squarefree (20659582-2^i.val : ℕ) := by decide +kernel
+    apply bad ⟨b,by omega⟩
+    simpa only [he,Nat.add_sub_cancel]
+  intro h
+  rw [Nat.even_iff] at hn
+  have ho : Odd (n/2) := Nat.odd_iff.mpr (by omega)
+  by_cases hs : n = 2
+  · exact ⟨1,0,squarefree_one,by decide,hs⟩
+  obtain ⟨k,b,hk,hb,hb',he⟩ := (six_iff ho (by omega) (by omega)).mpr (by omega)
+  have ok : Odd k := by
+    obtain ⟨i,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : b ≠ 0)
+    rw [pow_succ] at he
+    rw [Nat.odd_iff] at ho ⊢
+    omega
+  exact ⟨2*k,b+1,(Nat.squarefree_mul ok.coprime_two_left).mpr ⟨Nat.squarefree_two,hk⟩,
+    by omega,by rw [pow_succ]; omega⟩
+
+end Checks.SquareSieve
+
+namespace Checks.StrongPair
+
+open Erdos11 Finset Filter
+
+theorem check1 (S : Finset (ZMod (1093^2))) (r : ZMod (1093^2)) (hr : IsUnit r)
+    (hs : ∀ x ∈ S, x^364 = 1 ∧ (r-x)^364 = 1) :
+    S.card ≤ 113 := by
+  have h := shifted_stepanov_bound (p := 1093) (t := 364) (A := 40) (B := 3)
+    (D := 3) (M := 68) (H := 14) (by decide +kernel) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) hr S hs
+  omega
+
+theorem check2 {p t : ℕ} (hp : p.Prime) (ht : t ∣ p-1) (hl : 1000 ≤ t)
+    (S : Finset (ZMod (p^2))) (r : ZMod (p^2)) (hr : IsUnit r)
+    (hs : ∀ x ∈ S, x^t = 1 ∧ (r-x)^t = 1) : S.card*100 ≤ 29*t :=
+  shifted_stepanov_scale hp ht (by decide : 0 < 10) hl hr S hs
+
+theorem check3 (L r : ℕ) (hr : ¬ r ≡ 0 [MOD 1093^2]) :
+    (pairValues L 1093 r).card ≤ 113 := by
+  have hw : Wieferich 1093 := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+  have hb := pairValues_cost hw hr L
+  rw [known_square_orders.1] at hb
+  omega
+
+theorem check4 {p r L : ℕ} (hw : Wieferich p) (hr : ¬ r ≡ 0 [MOD p^2])
+    (hd : squareOrder p ∣ L) :
+    (pairValues L p r).card*49 ≤ 20*squareOrder p ∧
+    (pairHits L p r).card * (49*squareOrder p) ≤ 20*L^2 ∧
+    ((pairHits L p r).card : ℚ) ≤ L^2*(1/1172 : ℚ) := by
+  have ht : 7^3 ≤ squareOrder p := le_trans (by decide : 7^3 ≤ 364) (wieferich_order_lower hw)
+  exact ⟨pairValues_stepanov hw hr (by decide) ht L,
+    pairHits_stepanov hw hr hd (by decide) ht, pairHits_cost_1172 hw hr hd⟩
+
+theorem check5 :
+    (oddFree {3,9} 9).card = 6 ∧
+    9 * (∏ k ∈ ({3,9} : Finset ℕ), (1 - 1/(k:ℚ))) ≤ ((oddFree {3,9} 9).card : ℚ) ∧
+    9 * (14/15 - ∑ k ∈ ({3,9} : Finset ℕ), 2/(3*((k:ℚ)-1))) ≤
+      ((oddFree {3,9} 9).card : ℚ) :=
+  ⟨by decide +kernel, oddFree_product (by decide) (by decide),
+    oddFree_linear (by decide) (by decide)⟩
+
+theorem check6 :
+    (halfRows {5,10,15} 60).card = 9 ∧
+    ((halfRows {5,10,15} 60).card:ℚ) ≤
+      60 * (halfAllowance 2 + ∑ k ∈ ({5,10,15} : Finset ℕ), halfWeight 2 k) :=
+  ⟨by decide +kernel, halfRows_bound (by decide) (by decide) (by decide)⟩
+
+theorem check7 {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r) :
+    ∃ T ⊆ P, 602 ≤ T.card ∧ ∀ q ∈ T, Wieferich q ∧ 100000 < q := by
+  obtain ⟨W,hs,hn,hw⟩ := pair_cover_overlap hp hc
+  refine ⟨W \ {1093,3511},sdiff_subset.trans hs,?_,?_⟩
+  · have := le_card_sdiff {1093,3511} W
+    have hd : ({1093,3511}:Finset ℕ).card = 2 := by decide
+    omega
+  intro q hq
+  obtain ⟨hq',he⟩ := mem_sdiff.mp hq
+  simp only [mem_insert,mem_singleton,not_or] at he
+  exact ⟨hw q hq',wieferich_gt (hw q hq') he.1 he.2⟩
+
+theorem check8 {a d : ℕ} (hd : 0 < d) (ha : Odd a) (he : Even d)
+    (h : d ≤ 10^6033) : ∃ᶠ t : ℕ in atTop, Two (a + d*t) := by
+  refine frequently_atTop.mpr fun n => ?_
+  have ho := ha.add_even (he.mul_right n)
+  obtain ⟨t,ht⟩ := pair_exists_of_step_6033 hd ho h
+  refine ⟨n+t, Nat.le_add_right .., ?_⟩
+  rwa [Nat.mul_add,← add_assoc]
+
+theorem check9 {a d : ℕ} (hd : 0 < d) (ha : Odd a) (he : d ≤ 10^6033)
+    (h : ∀ t : ℕ, ¬ Two (a+d*t)) : False := he.not_gt (pair_step_gt_6033 hd ha h)
+
+end Checks.StrongPair
+
+namespace Checks.Step
+open Erdos11 Filter Finset
+
+theorem grids (a d K B : ℕ) (hd : 1 ≤ d) (ha : Odd a) (hu : d ≤ 10^6033)
+    (N : ℕ) : ∃ t ≥ N, Odd (a+d*t) ∧ powerGrid (a+d*t) K B :=
+  frequently_atTop.mp (frequent_grid_of_step_6033 hd ha hu K B) N
+
+theorem explicit_cover (P : Finset ℕ) (r : ℕ → ℕ)
+    (hp : ∀ p ∈ P, p.Prime ∧ Odd p)
+    (hf : ∀ i j : ℕ, ∃ p ∈ P, (2^i + 2^j) % (p*p) = r p % (p*p)) :
+    ∃ W : Finset ℕ, W ⊆ P ∧ 604 ≤ W.card ∧
+      ∀ q ∈ W, q.Prime ∧ Odd q ∧ 2 ^ (q-1) % (q*q) = 1 % (q*q) := by
+  have hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r := by
+    rintro ⟨i,j⟩
+    simpa only [Nat.ModEq, pow_two] using hf i j
+  obtain ⟨W, hw, hc', hm⟩ := pair_cover_overlap hp hc
+  refine ⟨W, hw, hc', ?_⟩
+  intro q hq
+  simpa only [Wieferich, Nat.ModEq, pow_two] using hm q hq
+
+theorem clipped_equation : 1/16 + (603:ℚ)/1172 + 223/2500 + 333/1000 < 1 ∧
+    1 ≤ 1/16 + (604:ℚ)/1172 + 223/2500 + 333/1000 := by decide +kernel
+
+theorem scale_nonempty :
+    ({1} : Finset (ZMod (3^2))).card * 1^2 ≤ (3*1-1)*1 := by
+  exact shifted_stepanov_scale (p := 3) (t := 1) (h := 1) (r := 2)
+    (by decide) (by decide) (by decide) (by decide)
+    (by
+      have h := (ZMod.isUnit_iff_coprime 2 (3^2)).mpr (by decide)
+      rw [Nat.cast_ofNat] at h
+      exact h) {1} (by decide +kernel)
+
+theorem small_empty_bound :
+    (∅ : Finset (ZMod (2^2))).card * 2 ≤ (4-1)*1 + ((1-1)*1+(1-1)) + (1-1)*2 := by
+  exact shifted_stepanov_bound (p := 2) (t := 1) (M := 2) (H := 4) (A := 1) (B := 1)
+    (D := 1) (r := 1) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) isUnit_one ∅ (by simp)
+
+theorem sieve_one : (oddFree {1} 1).card = 0 ∧
+    (1:ℚ) * (∏ k ∈ ({1} : Finset ℕ), (1 - 1/(k:ℚ))) ≤ (oddFree {1} 1).card :=
+  ⟨by decide +kernel, oddFree_product (L:=1) (by decide) (by decide)⟩
+
+theorem no_conditions :
+    (oddFree ∅ 5).card = 5 ∧ (halfRows ∅ 5).card = 0 ∧ halfAllowance 4 = 1/16 :=
+  by decide +kernel
+
+theorem parity_overlap :
+    (halfRows {3,6,9} 36).card = 9 ∧
+    ((halfRows {3,6,9} 36).card:ℚ) ≤ 36 * (halfAllowance 1 +
+      ∑ k ∈ ({3,6,9}:Finset ℕ), halfWeight 1 k) :=
+  ⟨by decide +kernel, halfRows_bound (L:=36) (by decide) (by decide) (by decide)⟩
+
+theorem vacuous_period : ((pairHits 0 1093 1093).card:ℚ) ≤ (0:ℚ)^2 * (1/1172) := by
+  exact pairHits_cost_1172 (L := 0) (p := 1093) (r := 1093)
+    ⟨by decide +kernel, by decide, by decide +kernel⟩ (by decide +kernel) (dvd_zero _)
+
+theorem zero_special : (182,0) ∈ pairHits 364 1093 0 := by
+  rw [pairHits, mem_filter, mem_product, mem_range, mem_range]
+  exact ⟨⟨by decide, by decide⟩, by decide +kernel⟩
+
+end Checks.Step

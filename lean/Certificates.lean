@@ -1298,3 +1298,323 @@ end Erdos11
 
 #print axioms Erdos11.prescribed_distinct
 end
+
+@[expose] public section
+namespace Erdos11
+namespace SquareSieve
+
+private def stripe (q : Nat) : Nat → Nat
+  | 0 => 1
+  | k+1 => let v := stripe q k; v ||| (v <<< (q*2^k))
+private def width := 524288
+private def pad := 32
+private def strikes (A p : Nat) :=
+  if p ≤ 31 || Nat.gcd p 100280245065 = 1 then
+    let q := p*p
+    let i := (q/2+pad+q-A%q)%q
+    if i < width+pad then
+      (stripe q (if width+pad < q then 0 else Nat.log2 ((width+pad)/q)+1)) <<< i
+    else 0
+  else 0
+private def unionMask (A p : Nat) : Nat → Nat
+  | 0 => strikes A p
+  | k+1 => unionMask A p k ||| unionMask A (p+2^(k+1)) k
+private def allBad (v : Nat) : Nat → Nat
+  | 0 => v
+  | k+1 => allBad v k &&& (v <<< (2^(k+1)-1))
+private def mask (j k w : Nat) : Nat :=
+  let A := j*width
+  let bad := unionMask A 3 11 ||| (2^(pad-A)-1)
+  (allBad bad k >>> pad) &&& (2^w-1)
+
+private theorem stripe_hit (q k a : ℕ) (ha : a < 2^k) :
+    (stripe q k).testBit (q*a) = true := by
+  induction k generalizing a with
+  | zero =>
+    have : a = 0 := by omega
+    simp [stripe,this]
+  | succ k ih =>
+    rw [stripe,Nat.testBit_or,Bool.or_eq_true]
+    by_cases h : a < 2^k
+    · exact .inl (ih a h)
+    right
+    have hm := Nat.mul_le_mul_left q (le_of_not_gt h)
+    rw [Nat.testBit_shiftLeft,decide_eq_true hm,Bool.true_and,← Nat.mul_sub]
+    rw [pow_succ] at ha
+    exact ih _ (by omega)
+
+private theorem union_hit {A p t : ℕ} (h : (strikes A p).testBit t = true)
+    (b k : ℕ) (hb : b % 2 = p % 2) (hl : b ≤ p) (hu : p < b+2^(k+1)) :
+    (unionMask A b k).testBit t = true := by
+  induction k generalizing b with
+  | zero =>
+    have : b = p := by omega
+    simpa [unionMask,this]
+  | succ k ih =>
+    rw [unionMask,Nat.testBit_or,Bool.or_eq_true]
+    rw [pow_succ 2 (k+1)] at hu
+    by_cases he : p < b+2^(k+1)
+    · exact .inl (ih b hb hl he)
+    exact .inr (ih (b+2^(k+1)) (by rw [pow_succ]; omega) (by omega) (by omega))
+
+private theorem pass {p : ℕ} (hp : p.Prime) :
+    (p ≤ 31 || Nat.gcd p 100280245065 = 1) = true := by
+  by_cases h : p ≤ 31
+  · simp [h]
+  have he : p.Coprime 100280245065 := by
+    apply hp.coprime_iff_not_dvd.mpr
+    intro hd
+    rw [show (100280245065:ℕ) = 3*5*7*11*13*17*19*23*29*31 by decide] at hd
+    simp only [hp.dvd_mul] at hd
+    rcases hd with ((((((((h1|h1)|h1)|h1)|h1)|h1)|h1)|h1)|h1)|h1
+    all_goals have := Nat.le_of_dvd (by decide) h1; omega
+  simp [he.gcd_eq_one]
+
+private theorem start_eq {A t q : ℕ} (ho : Odd q) (hq : 0 < q) (ht : pad ≤ A+t)
+    (hd : q ∣ 2*(A+t-pad)+1) : t%q = (q/2+pad+q-A%q)%q := by
+  obtain ⟨z,hz⟩ := hd
+  have hz' : Odd z := Odd.of_dvd_nat (show Odd (2*(A+t-pad)+1) from ⟨_,rfl⟩)
+    (hz.symm ▸ dvd_mul_left z q)
+  obtain ⟨b,hb⟩ := hz'
+  have he : A+t = q/2+pad+q*b := by
+    have := Nat.odd_iff.mp ho
+    rw [hb,mul_add,mul_one,mul_left_comm] at hz
+    omega
+  have ha := Nat.mod_lt A hq
+  apply Nat.ModEq.add_left_cancel (Nat.ModEq.refl (A%q))
+  calc
+    A%q+t ≡ A+t [MOD q] := (Nat.mod_modEq _ _).add_right t
+    _ ≡ q/2+pad [MOD q] := by rw [he]; exact Nat.add_modulus_mul_modEq_iff.mpr (Nat.ModEq.refl _)
+    _ ≡ A%q+(q/2+pad+q-A%q) [MOD q] := by
+      rw [Nat.add_sub_of_le (show A%q ≤ q/2+pad+q by omega)]
+      exact (Nat.add_modulus_modEq_iff.mpr (Nat.ModEq.refl _)).symm
+
+private theorem strikes_hit {A t p : ℕ} (hp : p.Prime) (ho : Odd p)
+    (ht : pad ≤ A+t) (hu : t < width+pad) (hd : p*p ∣ 2*(A+t-pad)+1) :
+    (strikes A p).testBit t = true := by
+  let q := p*p
+  have hq : 0 < q := Nat.mul_pos hp.pos hp.pos
+  have he := start_eq (ho.mul ho) hq ht hd
+  rw [strikes,ite_eq_left (pass hp)]
+  dsimp only
+  rw [← he,ite_eq_left ((Nat.mod_le ..).trans_lt hu),Nat.testBit_shiftLeft,
+    decide_eq_true (Nat.mod_le _ _),Bool.true_and,
+    show t-t%q = q*(t/q) by have := Nat.mod_add_div t q; omega]
+  apply stripe_hit
+  change t/q < 2^(if width+pad < q then 0 else Nat.log2 ((width+pad)/q)+1)
+  split
+  · rw [Nat.div_eq_of_lt (by omega : t < q)]; decide
+  exact (Nat.div_le_div_right hu.le).trans_lt Nat.lt_log2_self
+
+private theorem bad_bit {v t k : ℕ} (hl : 2^k ≤ t+1)
+    (h : ∀ i ≤ k, v.testBit (t-(2^i-1)) = true) :
+    (allBad v k).testBit t = true := by
+  induction k with
+  | zero => simpa [allBad] using h 0 le_rfl
+  | succ k ih =>
+    have hk : 2^k ≤ t+1 := (Nat.pow_le_pow_right (by decide) (Nat.le_succ k)).trans hl
+    rw [allBad,Nat.testBit_and,Nat.testBit_shiftLeft,decide_eq_true (show 2^(k+1)-1 ≤ t by omega),
+      h _ le_rfl,ih hk (fun i hi => h i (by omega))]
+    rfl
+
+private theorem segment {j t k w : ℕ} (hj : j < 16) (ht : t < w) (hw : w ≤ width)
+    (hh : k ≤ 5) (hc : (mask j k w).testBit t = false) :
+    ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ k+1 ∧ 2*(j*width+t)+3 = m+2^b := by
+  let A := j*width
+  let v := unionMask A 3 11 ||| (2^(pad-A)-1)
+  have hk : A+t < 2^23 := by dsimp only [A,width] at *; omega
+  by_contra! hn
+  have hl : 2^k ≤ pad := Nat.pow_le_pow_right (by decide) hh
+  have hu : (allBad v k).testBit (pad+t) = true := by
+    apply bad_bit (by omega)
+    intro i hi
+    have he : 1 ≤ (2:ℕ)^i := Nat.two_pow_pos _
+    have hl : 2^i ≤ pad := (Nat.pow_le_pow_right (by decide) hi).trans hl
+    let s := pad+t-(2^i-1)
+    change v.testBit s = true
+    dsimp only [v]
+    rw [Nat.testBit_or,Bool.or_eq_true,Nat.testBit_two_pow_sub_one]
+    by_cases hs : A+s < pad
+    · exact .inr (decide_eq_true (by omega))
+    left
+    let m := A+s-pad
+    have hlt : m ≤ A+t := by dsimp only [s,m]; omega
+    have hx : 2*(j*width+t)+3 = (2*m+1)+2^(i+1) := by
+      rw [pow_succ 2 i]
+      change 2*(A+t)+3 = _
+      dsimp only [m,s] at *
+      omega
+    have hw : ¬Squarefree (2*m+1) := fun h => hn _ _ h (by omega) (by omega) hx
+    rw [Nat.squarefree_iff_prime_squarefree] at hw
+    push Not at hw
+    obtain ⟨p,hp,hd⟩ := hw
+    have ho : Odd p := Odd.of_dvd_nat (show Odd (2*m+1) from ⟨_,rfl⟩)
+      (dvd_of_mul_left_dvd hd)
+    have hpp := Nat.le_of_dvd (show 0 < 2*m+1 by omega) hd
+    have hp2 := hp.two_le
+    have hodd := Nat.odd_iff.mp ho
+    have hbound : p < 3+2^(11+1) := by
+      by_contra! hge
+      have := Nat.mul_le_mul hge hge
+      omega
+    exact union_hit (strikes_hit hp ho (Nat.le_of_not_lt hs) (by dsimp only [s]; omega) hd)
+      3 11 (by omega) (by omega) hbound
+  change ((allBad v k >>> pad) &&& (2^w-1)).testBit t = false at hc
+  simp only [Nat.testBit_and,Nat.testBit_shiftRight,Nat.testBit_two_pow_sub_one,
+    decide_eq_true ht,hu,Bool.and_self] at hc
+  contradiction
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 30000000 in
+private theorem checks : ∀ j : Fin 16, mask j.val 5 width =
+    if j.val = 9 then 2^446302 else 0 := by decide +kernel
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 4000000 in
+private theorem initial : mask 0 4 217487 = 0 := by decide +kernel
+
+theorem five {n : ℕ} (hn : Odd n) (hl : 1 < n) (hu : n < 434977) :
+    ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 5 ∧ n = m+2^b := by
+  obtain ⟨a,ha⟩ := hn
+  rw [show n = 2*(0*width+(a-1))+3 by omega]
+  apply segment (by decide) (show a-1 < 217487 by omega) (by decide) (by decide : 4 ≤ 5)
+  rw [initial,Nat.zero_testBit]
+
+private theorem positive_six {n : ℕ} (hn : Odd n) (hl : 1 < n) (hu : n ≤ 2^24+1) (he : n ≠ 10329791) :
+    ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 6 ∧ n = m+2^b := by
+  obtain ⟨a,ha⟩ := hn
+  let j := (a-1)/width
+  let t := (a-1)%width
+  have hj : j < 16 := by dsimp only [j,width]; omega
+  have ht : t < width := Nat.mod_lt _ (by decide)
+  have h : n = 2*(j*width+t)+3 := by dsimp only [j,t,width]; omega
+  rw [h] at he ⊢
+  apply segment hj ht le_rfl (le_refl 5)
+  have hc := checks ⟨j,hj⟩
+  dsimp only at hc
+  rw [hc]
+  split
+  · have : 446302 ≠ t := by dsimp only [width] at he; omega
+    rw [Nat.testBit_two_pow,decide_eq_false this]
+  exact Nat.zero_testBit _
+
+private theorem obstruction (n b m : ℕ) (hs : Squarefree m) (he : n = m+2^b)
+    (d : ℕ) (hd : d.Prime) (hx : d*d ∣ n-2^b) : False :=
+  Nat.squarefree_iff_prime_squarefree.mp hs d hd (by rwa [he,Nat.add_sub_cancel] at hx)
+
+theorem six_iff {n : ℕ} (hn : Odd n) (hl : 1 < n) (hu : n ≤ 2^24+1) :
+    (∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 6 ∧ n = m+2^b) ↔ n ≠ 10329791 := by
+  refine ⟨?_,positive_six hn hl hu⟩
+  rintro ⟨m,b,hs,hb,hb',he⟩ rfl
+  let d (i : Fin 6) := [31,13,23,5,3,17][i.val]'i.isLt
+  have bad : ∀ i : Fin 6, (d i).Prime ∧ d i*d i ∣ 10329791-2^(i.val+1) := by decide +kernel
+  obtain ⟨hp,hd⟩ := bad ⟨b-1,by omega⟩
+  simp only [Nat.sub_add_cancel hb] at hd
+  exact obstruction _ _ _ hs he _ hp hd
+
+theorem six {n : ℕ} (hn : Odd n) (hl : 1 < n) (hu : n ≤ 2^24+1) :
+    ∃ m b : ℕ, Squarefree m ∧ b ≤ 6 ∧ n = m+2^b := by
+  by_cases he : n = 10329791
+  · subst n
+    refine ⟨10329790,0,?_,by decide,by decide⟩
+    change Squarefree (2*5*71*14549 : ℕ)
+    repeat' first
+      | apply (Nat.squarefree_mul (by decide)).mpr
+      | constructor
+      | exact (Nat.prime_iff.mp (by norm_num)).squarefree
+  obtain ⟨m,b,hs,_,hb,h⟩ := positive_six hn hl hu he
+  exact ⟨m,b,hs,hb,h⟩
+
+theorem six_sharp : ¬∃ m b : ℕ, Squarefree m ∧ b < 6 ∧ 434977 = m+2^b := by
+  rintro ⟨m,b,hs,hb,he⟩
+  let d (i : Fin 6) := [2,5,7,103,3,17][i.val]'i.isLt
+  have bad : ∀ i : Fin 6, (d i).Prime ∧ d i*d i ∣ 434977-2^i.val := by decide +kernel
+  obtain ⟨hp,hd⟩ := bad ⟨b,hb⟩
+  exact obstruction _ _ _ hs he _ hp hd
+
+theorem seven {n : ℕ} (hn : Odd n) (hl : 1 < n) (hu : n ≤ 2^24+1) :
+    ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 7 ∧ n = m+2^b := by
+  by_cases he : n = 10329791
+  · subst n
+    refine ⟨10329663,7,?_,by decide,by decide,by decide⟩
+    change Squarefree (3*41*137*613 : ℕ)
+    repeat' first
+      | apply (Nat.squarefree_mul (by decide)).mpr
+      | constructor
+      | exact (Nat.prime_iff.mp (by norm_num)).squarefree
+  obtain ⟨m,b,hs,hb,hb',h⟩ := positive_six hn hl hu he
+  exact ⟨m,b,hs,hb,by omega,h⟩
+
+theorem short_range : ShortRange 24 := by
+  intro n hn hl hu
+  obtain ⟨m,b,hs,hb,hb',h⟩ := seven hn hl (by omega)
+  exact ⟨m,b,hs,hb,by omega,h⟩
+
+theorem two_distinct {n : ℕ} (hn : Odd n) (hl : 7 ≤ n) (hu : n ≤ 2^25+1) :
+    let a := (n-2).log2
+    ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 7 ∧ b < a ∧ a ≤ 24 ∧ n = m+2^a+2^b := by
+  let a := (n-2).log2
+  have lo : 2^a ≤ n-2 := Nat.log2_self_le (by omega)
+  have hi : n-2 < 2^(a+1) := Nat.lt_log2_self
+  have ha : a ≤ 24 :=
+    Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right (by decide : 1 < (2:ℕ))).mp
+      (by omega : 2^a < 2^25))
+  by_cases h : a ≤ 7
+  · have := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (Nat.succ_le_succ h)
+    obtain ⟨m,b,hs,hb,_,hc,hd,he⟩ := distinct_of_short short_range hn hl (by omega)
+    exact ⟨m,b,hs,hb,hc.le.trans h,hc,hd,he⟩
+  have ho : Odd (n-2^a) := by
+    obtain ⟨i,he⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : a ≠ 0)
+    rw [Nat.odd_iff] at hn ⊢
+    rw [he,pow_succ] at lo ⊢
+    omega
+  have hw := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) ha
+  rw [pow_succ] at hi
+  obtain ⟨m,b,hs,hb,hc,he⟩ := seven ho (by omega) (by omega)
+  exact ⟨m,b,hs,hb,hc,show b < a by omega,ha,show n = m+2^a+2^b by omega⟩
+
+theorem two {n : ℕ} (hn : Odd n) (hl : 1 < n) (hu : n ≤ 2^25+1) : Two n := by
+  by_cases h : 7 ≤ n
+  · obtain ⟨m,b,hs,_,_,_,_,he⟩ := two_distinct hn h hu
+    exact ⟨m,_,b,hs,he⟩
+  rw [Nat.odd_iff] at hn
+  rcases show n = 3 ∨ n = 5 by omega with rfl | rfl
+  · exact ⟨1,0,0,squarefree_one,rfl⟩
+  exact ⟨1,1,1,squarefree_one,rfl⟩
+
+theorem not_four_dvd {n : ℕ} (hn : ¬4 ∣ n) (hl : 1 < n)
+    (hu : n ≤ 2^24+2 ∨ Even n ∧ n ≤ 2^25+2) : One n := by
+  by_cases h : Odd n
+  · have hh : n ≤ 2^24+2 := hu.resolve_right (fun h₁ => (Nat.not_even_iff_odd.mpr h) h₁.1)
+    obtain ⟨m,b,hs,_,he⟩ := six h hl (by have := Nat.odd_iff.mp h; omega)
+    exact ⟨m,b,hs,he⟩
+  rw [Nat.odd_iff] at h
+  have hm : Odd (n/2) := Nat.odd_iff.mpr (by omega)
+  by_cases ha : n = 2
+  · subst n
+    exact ⟨1,0,squarefree_one,rfl⟩
+  obtain ⟨m,b,hs,hb,_,he⟩ := seven hm (by omega) (by omega)
+  obtain ⟨i,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : b ≠ 0)
+  rw [show n = 2*(n/2) by omega]
+  exact (double_iff _ hm (by omega)).mpr (.inr ⟨m,i,hs,he⟩)
+
+end SquareSieve
+
+theorem erdos_11.variants.finite_bound1 (n : ℕ) (hn : Odd n) (h : n < 10^7) (hn' : 1 < n) :
+    ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l := by
+  obtain ⟨m,b,hs,_,he⟩ := SquareSieve.six hn hn' (by omega)
+  exact ⟨m,b,hs,he⟩
+
+end Erdos11
+
+#print axioms Erdos11.SquareSieve.two_distinct
+#print axioms Erdos11.SquareSieve.two
+#print axioms Erdos11.SquareSieve.not_four_dvd
+#print axioms Erdos11.SquareSieve.five
+#print axioms Erdos11.SquareSieve.six_iff
+#print axioms Erdos11.SquareSieve.six
+#print axioms Erdos11.SquareSieve.six_sharp
+#print axioms Erdos11.SquareSieve.seven
+#print axioms Erdos11.SquareSieve.short_range
+#print axioms Erdos11.erdos_11.variants.finite_bound1
+end
