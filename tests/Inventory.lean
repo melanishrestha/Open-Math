@@ -56,6 +56,7 @@ import Pressure
 import GcdGrid
 import ResidueOverlap
 import ResidueGrid
+import GraphGrid
 import Lean.Util.CollectAxioms
 
 open Lean
