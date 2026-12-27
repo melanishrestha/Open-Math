@@ -397,7 +397,7 @@ private theorem slope_cancel [Fact p.Prime] {a b : ZMod (p ^ 2)}
 
 private theorem ordinary_expansion (hp : p.Prime) (ho : Odd p) (hw : ¬ Wieferich p) :
     let d := orderOf (2 : ZMod p)
-    ∃ δ : ZMod (p ^ 2), δ ≠ 0 ∧ ∀ i : ℕ,
+    ∃ δ : ZMod (p ^ 2), δ ≠ 0 ∧ (p : ZMod (p^2)) ∣ δ ∧ ∀ i : ℕ,
       (2 : ZMod (p ^ 2)) ^ i = 2 ^ (i % d) + δ * (2 ^ (i % d) * ((i / d : ℕ) : ZMod (p ^ 2))) := by
   let : NeZero p := ⟨hp.ne_zero⟩
   intro d
@@ -427,7 +427,7 @@ private theorem ordinary_expansion (hp : p.Prime) (ho : Odd p) (hw : ¬ Wieferic
       have hδ : (2 : ZMod (p ^ 2)) ^ d = 1 + δ := by unfold δ; ring
       rw [pow_succ ((2 : ZMod (p ^ 2)) ^ d) n, ih, hδ, Nat.cast_succ]
       linear_combination (n : ZMod (p ^ 2)) * hz
-  refine ⟨δ, hn, ?_⟩
+  refine ⟨δ, hn, hd, ?_⟩
   intro i
   calc
     _ = (2 : ZMod (p ^ 2)) ^ (i % d + d * (i / d)) := by rw [Nat.mod_add_div]
@@ -462,7 +462,7 @@ theorem pairHits_lift_eq (hp : p.Prime) (ho : Odd p) (hw : ¬ Wieferich p)
     rw [slope_snd ha, slope_snd hb, hx]
   have e₁ : a.1 % d = b.1 % d := (slope_pow ho).mp hx
   have e₂ : a.2 % d = b.2 % d := (slope_pow ho).mp hy
-  obtain ⟨δ, hn, he⟩ := ordinary_expansion hp ho hw
+  obtain ⟨δ, hn, _, he⟩ := ordinary_expansion hp ho hw
   have hm := (slope_hit ha).trans (slope_hit hb).symm
   rw [he a.1, he a.2, he b.1, he b.2, ← e₁, ← e₂] at hm
   have hz : δ * (2 ^ (a.1 % d) * (((a.1 / d : ℕ) : ZMod (p^2)) - (b.1 / d : ℕ)) +
@@ -668,6 +668,247 @@ theorem pairHits_lift_short_sqrt (hp : p.Prime) (ho : Odd p) (hw : ¬ Wieferich 
 #print axioms pairHits_lift_short
 #print axioms pairHits_lift_short_sqrt
 
+theorem squareOrder_dvd_lift (hp : p.Prime) (ho : Odd p) :
+    squareOrder p ∣ p*orderOf (2 : ZMod p) := by
+  by_cases hw : Wieferich p
+  · rw [wieferich_prime_order_eq hw]
+    exact dvd_mul_left ..
+  let d := orderOf (2 : ZMod p)
+  have hd : 0 < d := Nat.pos_of_dvd_of_pos (prime_order_dvd hp ho) (Nat.sub_pos_of_lt hp.one_lt)
+  obtain ⟨δ,_,hδ,he⟩ := ordinary_expansion hp ho hw
+  have hz : δ * p = 0 := by
+    have h := mul_dvd_mul hδ (dvd_refl (p : ZMod (p ^ 2)))
+    rwa [← sq,← Nat.cast_pow, ZMod.natCast_self,zero_dvd_iff] at h
+  apply orderOf_dvd_iff_pow_eq_one.mpr
+  change (2 : ZMod (p^2))^(p*d) = _
+  rw [he, Nat.mul_mod_left, Nat.mul_div_cancel _ hd, pow_zero,one_mul,hz,add_zero]
+
+#print axioms Erdos11.squareOrder_dvd_lift
+
+private theorem nonunit_double {a : ℕ × ℕ} (hp : p.Prime) (ho : Odd p)
+    (hr : p ∣ r) (ha : a ∈ pairHits L p r) (hle : a.2 ≤ a.1) :
+    let d := orderOf (2 : ZMod p)
+    d ∣ 2*(a.1-a.2) := by
+  let : Fact p.Prime := ⟨hp⟩
+  have hy := slope_snd ha
+  rw [(ZMod.natCast_eq_zero_iff _ _).mpr hr,zero_sub] at hy
+  have hpow : (2 : ZMod p)^(2*a.1) = 2^(2*a.2) := by rw [pow_mul',pow_mul',hy,neg_sq]
+  have hm := (slope_pow ho).mp hpow
+  intro d
+  rw [Nat.mul_sub]
+  exact (Nat.modEq_iff_dvd' (Nat.mul_le_mul_left 2 hle)).mp hm.symm
+
+private noncomputable def ratioIndex (p : ℕ) (a : ℕ × ℕ) : ℕ := 2*(a.1-a.2)/orderOf (2 : ZMod p)
+
+private theorem nonunit_lift {δ : ZMod (p^2)} {a : ℕ × ℕ}
+    (hp : p.Prime) (ho : Odd p) (hr : p ∣ r) (ha : a ∈ pairHits L p r) (hle : a.2 ≤ a.1)
+    (he : ∀ i : ℕ, (2 : ZMod (p ^ 2)) ^ i =
+      2 ^ (i % orderOf (2 : ZMod p)) + δ * (2 ^ (i % orderOf (2 : ZMod p)) *
+        ((i / orderOf (2 : ZMod p) : ℕ) : ZMod (p ^ 2)))) :
+    δ * ((ratioIndex p a : ZMod (p^2)) * (2:ZMod (p^2))^a.2) = -2 * (r:ZMod (p^2)) := by
+  have hz : (r : ZMod (p^2))^2 = 0 := by
+    have h := pow_dvd_pow_of_dvd (show (p : ZMod (p^2)) ∣ r from Nat.cast_dvd_cast hr) 2
+    rwa [← Nat.cast_pow,ZMod.natCast_self,zero_dvd_iff] at h
+  have hδ : (2:ZMod (p^2))^(2*(a.1-a.2)) = 1 + δ * ratioIndex p a := by
+    rw [he,Nat.mod_eq_zero_of_dvd (nonunit_double hp ho hr ha hle),pow_zero,one_mul]
+    rfl
+  have hu := (ZMod.isUnit_iff_coprime 2 (p^2)).mpr ho.pow.coprime_two_left
+  rw [Nat.cast_ofNat] at hu
+  apply (hu.pow a.2).mul_left_cancel
+  have hsum := slope_hit ha
+  have hx : ((2:ZMod (p^2))^a.1)^2 =
+      (1 + δ * ratioIndex p a) * ((2:ZMod (p^2))^a.2)^2 := by
+    rw [← hδ,← pow_mul',← pow_mul',← pow_add,← Nat.mul_add,Nat.sub_add_cancel hle]
+  have ht : (2:ZMod (p^2))^a.1 = r - 2^a.2 := eq_sub_of_add_eq hsum
+  rw [ht] at hx
+  linear_combination hz - hx
+
+private theorem ratio_realize [Fact p.Prime] (ho : Odd p)
+    {u v i j : ℕ} (h : (u:ZMod p)*2^i = v*2^j) :
+    ∃ k < orderOf (2 : ZMod p), (u:ZMod p) = v*2^k := by
+  have hp := (Fact.out : p.Prime)
+  let d := orderOf (2 : ZMod p)
+  have hd : 0 < d := Nat.pos_of_dvd_of_pos (prime_order_dvd hp ho) (Nat.sub_pos_of_lt hp.one_lt)
+  let k := j+d-i%d
+  have he : k+i ≡ j [MOD d] := by
+    have h0 : k+i%d = j+d := Nat.sub_add_cancel ((Nat.mod_lt i hd).le.trans (Nat.le_add_left ..))
+    apply ((Nat.mod_modEq i d).symm.add_left k).trans
+    rw [h0]
+    exact (Nat.left_modEq_add_iff.mpr (dvd_refl d)).symm
+  refine ⟨k%d,Nat.mod_lt _ hd,?_⟩
+  have h2 := (ZMod.isUnit_iff_coprime 2 p).mpr ho.coprime_two_left
+  rw [Nat.cast_ofNat] at h2
+  apply (h2.pow i).mul_left_cancel
+  rw [mul_comm _ (u:ZMod p),h,mul_comm (2^i),mul_assoc,← pow_add]
+  rw [(slope_pow ho).mpr (((Nat.mod_modEq k d).add_right i).trans he)]
+
+theorem short_coset_bound {U : Finset ℕ} (hp : p.Prime) (ho : Odd p)
+    (hU : ∀ u ∈ U, u < p ∧ u ≤ Q)
+    (hc : ∀ u ∈ U, ∀ v ∈ U, ∃ i j : ℕ, (u:ZMod p)*2^i = v*2^j)
+    (H : ℕ) :
+    let d := orderOf (2 : ZMod p)
+    H * U.offDiag.card ≤ H*d*(1+2*(2*Q^2/p)) + Q*(d+2*H*(H-1)) := by
+  let : Fact p.Prime := ⟨hp⟩
+  intro d
+  let S := U.offDiag
+  have hx (a : ℕ × ℕ) (ha : a ∈ S) :
+      ∃ k < d, (a.1:ZMod p) = a.2*2^k := by
+    obtain ⟨hu,hv,_⟩ := mem_offDiag.mp ha
+    obtain ⟨i,j,h⟩ := hc a.1 hu a.2 hv
+    exact ratio_realize ho h
+  choose! k hk he using hx
+  let f := fun i : ℕ => (1-(2:ZMod p)^i)⁻¹
+  let X := fun a => f (k a)
+  have hne (a : ℕ × ℕ) (ha : a ∈ S) : 1-(2:ZMod p)^(k a) ≠ 0 := by
+    intro h0
+    obtain ⟨hu,hv,huv⟩ := mem_offDiag.mp ha
+    have h := he a ha
+    rw [← sub_eq_zero.mp h0,mul_one,ZMod.natCast_eq_natCast_iff] at h
+    exact huv (h.eq_of_lt_of_lt (hU _ hu).1 (hU _ hv).1)
+  have hn (a : ℕ × ℕ) (ha : a ∈ S) : X a ≠ 0 := inv_ne_zero (hne _ ha)
+  have ha (a : ℕ × ℕ) (h : a ∈ S) :
+      X a * a.1 + (1 - X a) * a.2 = 0 := by
+    have ht : X a*(1-(2:ZMod p)^k a) = 1 := inv_mul_cancel₀ (hne _ h)
+    rw [he _ h]
+    linear_combination -(a.2:ZMod p) * ht
+  have hm : (S.image X).card ≤ d := by
+    refine (card_le_card (t:= (range d).image f) ?_).trans (card_image_le.trans (card_range d).le)
+    intro x h
+    obtain ⟨a,ha,rfl⟩ := mem_image.mp h
+    exact mem_image.mpr ⟨k a,mem_range.mpr (hk _ ha),rfl⟩
+  refine le_trans (modular_box_card (R:=(1:ZMod p)) (Q:=Q) one_ne_zero S X Prod.fst Prod.snd H hn
+      (fun a h => (hU _ (mem_offDiag.mp h).1).2)
+      (fun a h => (hU _ (mem_offDiag.mp h).2.1).2)
+      (fun _ _ _ _ _ hu hv => Prod.ext hu hv) ?_) ?_
+  swap
+  · exact Nat.add_le_add
+      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hm))
+      (Nat.mul_le_mul_left _ (Nat.add_le_add_right hm _))
+  intro a h b h' he
+  have hb := ha b h'
+  rw [← he] at hb
+  linear_combination ha a h - hb
+
+#print axioms Erdos11.short_coset_bound
+
+private theorem nonunit_compare (hp : p.Prime) (ho : Odd p) (hr : p ∣ r)
+    (ht : 2*L < squareOrder p) {a b : ℕ × ℕ}
+    (ha : a ∈ pairHits L p r) (hla : a.2 ≤ a.1) (hb : b ∈ pairHits L p r) (hlb : b.2 ≤ b.1) :
+    (ratioIndex p a:ZMod p)*2^a.2 = (ratioIndex p b:ZMod p)*2^b.2 := by
+  let : Fact p.Prime := ⟨hp⟩
+  have hw : ¬Wieferich p := by
+    intro h
+    have hd := nonunit_double hp ho hr ha hla
+    dsimp only at hd
+    rw [wieferich_prime_order_eq h] at hd
+    have hi : a.1 < L := mem_range.mp (mem_product.mp (mem_filter.mp ha).1).1
+    have h0 : a.1 = a.2 := by
+      by_contra hne
+      have := Nat.le_of_dvd (by omega : 0 < 2*(a.1-a.2)) hd
+      omega
+    have h1 := slope_snd ha
+    rw [(ZMod.natCast_eq_zero_iff _ _).mpr hr,h0] at h1
+    have hu := (ZMod.isUnit_iff_coprime 2 p).mpr ho.coprime_two_left
+    rw [Nat.cast_ofNat] at hu
+    exact (hu.pow (a.2+1)).ne_zero (by rw [pow_succ]; linear_combination h1)
+  obtain ⟨δ,hδ,_,he⟩ := ordinary_expansion hp ho hw
+  have eq := (nonunit_lift hp ho hr ha hla he).trans (nonunit_lift hp ho hr hb hlb he).symm
+  have h := slope_cancel (p:=p) hδ (by rw [mul_sub,eq,sub_self] :
+    δ * ((ratioIndex p a:ZMod (p^2))*2^a.2 - (ratioIndex p b:ZMod (p^2))*2^b.2) = 0)
+  rw [map_sub,map_mul,map_mul,map_pow,map_pow,map_ofNat,map_natCast,map_natCast] at h
+  exact sub_eq_zero.mp h
+
+private theorem hit_ordered (L p r : ℕ) :
+    (pairHits L p r).card ≤ 2*((pairHits L p r).filter (fun a => a.2 ≤ a.1)).card := by
+  let S := (pairHits L p r).filter (fun a => a.2 ≤ a.1)
+  have hd : pairHits L p r ⊆ S ∪ S.image Prod.swap := by
+    intro a ha
+    by_cases h : a.2 ≤ a.1
+    · exact mem_union_left _ (mem_filter.mpr ⟨ha,h⟩)
+    obtain ⟨hl,he⟩ := mem_filter.mp ha
+    refine mem_union_right _ (mem_image.mpr ⟨a.swap,mem_filter.mpr ⟨?_,(le_of_not_ge h)⟩,rfl⟩)
+    obtain ⟨hl,hr⟩ := mem_product.mp hl
+    refine mem_filter.mpr ⟨mem_product.mpr ⟨hr,hl⟩,?_⟩
+    change 2^a.2+2^a.1 ≡ r [MOD p^2]
+    rwa [add_comm]
+  refine (card_le_card hd).trans ((card_union_le ..).trans ?_)
+  rw [two_mul]
+  exact Nat.add_le_add_left card_image_le _
+
+theorem pairHits_nonunit (hp : p.Prime) (ho : Odd p) (hr : p ∣ r)
+    (ht : 2*L < squareOrder p) :
+    let d := orderOf (2 : ZMod p)
+    let Q := 2*L/d
+    ∃ U : Finset ℕ, U.card ≤ Q+1 ∧
+      (pairHits L p r).card ≤ 2*U.card*(Q+1) ∧
+      ∀ H : ℕ, H*U.offDiag.card ≤ H*d*(1+2*(2*Q^2/p)) + Q*(d+2*H*(H-1)) := by
+  let : Fact p.Prime := ⟨hp⟩
+  intro d Q
+  let S := (pairHits L p r).filter fun a => a.2 ≤ a.1
+  let U := S.image (ratioIndex p)
+  have hd : 0 < d := Nat.pos_of_dvd_of_pos (prime_order_dvd hp ho) (Nat.sub_pos_of_lt hp.one_lt)
+  have hQ : Q < p := (Nat.div_lt_iff_lt_mul hd).mpr
+    (ht.trans_le (Nat.le_of_dvd (Nat.mul_pos hp.pos hd) (squareOrder_dvd_lift hp ho)))
+  have hL (a) (h : a ∈ S) : a.1 < L ∧ a.2 ≤ a.1 :=
+    ⟨mem_range.mp (mem_product.mp (mem_filter.mp (mem_filter.mp h).1).1).1,(mem_filter.mp h).2⟩
+  have hm (u) (h : u ∈ U) : u < p ∧ u ≤ Q := by
+    obtain ⟨a,ha,rfl⟩ := mem_image.mp h
+    have hle : ratioIndex p a ≤ Q := Nat.div_le_div_right
+      (Nat.mul_le_mul_left 2 ((Nat.sub_le ..).trans (hL _ ha).1.le))
+    exact ⟨hle.trans_lt hQ,hle⟩
+  have hc (a) (ha : a ∈ S) (b) (hb : b ∈ S) :=
+    nonunit_compare hp ho hr ht (mem_filter.mp ha).1 (hL _ ha).2
+      (mem_filter.mp hb).1 (hL _ hb).2
+  have hu : U ⊆ range (Q+1) := fun u h => mem_range.mpr (Nat.lt_succ_of_le (hm u h).2)
+  refine ⟨U,(card_le_card hu).trans (card_range _).le,?_,short_coset_bound hp ho hm ?_⟩
+  · have hi : S.card ≤ (U ×ˢ range (Q+1)).card := by
+      refine card_le_card_of_injOn (fun a => (ratioIndex p a,a.2/d)) ?_ ?_
+      · intro a ha
+        have hl := hL _ ha
+        exact mem_product.mpr ⟨mem_image_of_mem _ ha,mem_range.mpr (Nat.lt_succ_of_le
+          (Nat.div_le_div_right (by omega : a.2 ≤ 2*L)))⟩
+      intro a ha b hb he
+      have hv := (Prod.mk.inj he).1
+      have hq := (Prod.mk.inj he).2
+      have hh (z) (hz : z ∈ S) : d*ratioIndex p z = 2*(z.1-z.2) :=
+        Nat.mul_div_cancel' (nonunit_double hp ho hr (mem_filter.mp hz).1 (hL _ hz).2)
+      have hf := hh a ha
+      have hg := hh b hb
+      have hla := hL _ ha
+      have hlb := hL _ hb
+      have h₁ : a.1 ≠ a.2 := by
+        intro h
+        have hy := slope_snd (mem_filter.mp ha).1
+        rw [(ZMod.natCast_eq_zero_iff _ _).mpr hr,h] at hy
+        have hu := (ZMod.isUnit_iff_coprime 2 p).mpr ho.coprime_two_left
+        rw [Nat.cast_ofNat] at hu
+        exact (hu.pow (a.2+1)).ne_zero (by rw [pow_succ]; linear_combination hy)
+      have h₂ : (ratioIndex p a : ZMod p) ≠ 0 := by
+        rw [ne_eq,ZMod.natCast_eq_zero_iff]
+        intro h
+        have hn : ratioIndex p a ≠ 0 := by
+          intro hz
+          rw [hz,mul_zero] at hf
+          omega
+        exact (hm _ (mem_image_of_mem (ratioIndex p) ha)).1.not_ge
+          (Nat.le_of_dvd (Nat.pos_of_ne_zero hn) h)
+      have hpow := hc a ha b hb
+      rw [← hv] at hpow
+      have hr' : a.2 % d = b.2 % d := (slope_pow ho).mp (mul_left_cancel₀ h₂ hpow)
+      have hx := Nat.mod_add_div a.2 d
+      rw [hr',hq,Nat.mod_add_div] at hx
+      rw [hv] at hf
+      exact Prod.ext (by omega) hx.symm
+    rw [card_product,card_range] at hi
+    rw [mul_assoc]
+    exact (hit_ordered ..).trans (Nat.mul_le_mul_left _ hi)
+  intro u uh v vh
+  obtain ⟨a,ha,rfl⟩ := mem_image.mp uh
+  obtain ⟨b,hb,rfl⟩ := mem_image.mp vh
+  exact ⟨a.2,b.2,hc _ ha _ hb⟩
+
+#print axioms Erdos11.pairHits_nonunit
+
 end Erdos11
 end
 
@@ -840,6 +1081,123 @@ theorem pairHits_high_order {p m r s : ℕ} (hp : p.Prime) (ho : Odd p)
 
 #print axioms Erdos11.pairHits_short_linear
 #print axioms Erdos11.pairHits_high_order
+
+end Erdos11
+end
+
+@[expose] public section
+open Finset
+namespace Erdos11
+
+variable {p d x Q r t : ℕ}
+
+private theorem pow_div (hx : 0 < x) {a b c : ℕ} (h : x^a ≤ d)
+    (he : a+b = c) : t*x^c/d ≤ t*x^b := by
+  have hd : 0 < d := lt_of_lt_of_le (by positivity) h
+  apply (Nat.div_le_iff_le_mul hd).mpr
+  rw [← he,pow_add]
+  refine (le_trans (b:=t*x^b*d) ?_ ?_)
+  · rw [mul_comm (x^a),mul_assoc]
+    exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ h)
+  omega
+
+private theorem span_term (hx : 0 < x) (hp : x^58 ≤ p) (hq : Q ≤ 2*x^31) :
+    1+2*(2*Q^2/p) ≤ 17*x^4 := by
+  have h1 : 2*Q^2 ≤ 8*x^62 :=
+    (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hq 2)).trans_eq (by ring)
+  have h2 := (Nat.div_le_div_right (c:=p) h1).trans (pow_div hx hp (by decide : 58+4=62))
+  have h3 : 0 < x^4 := by positivity
+  omega
+
+private theorem box_nonunit (hx : 0 < x) (hp : x^58 ≤ p) (hd : d ≤ x^32)
+    (hq : Q ≤ 2*x^31) {U : Finset ℕ} (hc : U.card ≤ Q+1)
+    (h : ∀ H : ℕ, H*U.offDiag.card ≤ H*d*(1+2*(2*Q^2/p)) + Q*(d+2*H*(H-1))) :
+    U.card ≤ 6*x^24 := by
+  have h₁ : x^16*d*(1+2*(2*Q^2/p)) ≤ 17*x^52 :=
+    (Nat.mul_le_mul (Nat.mul_le_mul_left _ hd) (span_term hx hp hq)).trans_eq (by ring)
+  have h₂ : Q*(d+2*x^16*(x^16-1)) ≤ 6*x^63 :=
+    (Nat.mul_le_mul hq (Nat.add_le_add hd (Nat.mul_le_mul_left _ (Nat.sub_le _ _)))).trans_eq
+      (by ring)
+  have h₃ : x^16*U.offDiag.card ≤ x^16*(23*x^47) := by
+    refine (h _).trans ((Nat.add_le_add h₁ h₂).trans ?_)
+    have hle : x^52 ≤ x^63 := Nat.pow_le_pow_right hx (by decide)
+    rw [show x^16*(23*x^47) = 23*x^63 by ring]
+    omega
+  have h₄ := Nat.le_of_mul_le_mul_left h₃ (by positivity)
+  rw [offDiag_card] at h₄
+  apply (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp
+  rw [show (6*x^24)^2 = 36*x^48 by ring,sq]
+  have h31 : x^31 ≤ x^48 := Nat.pow_le_pow_right hx (by decide)
+  have h47 : x^47 ≤ x^48 := Nat.pow_le_pow_right hx (by decide)
+  have : 0 < x^48 := by positivity
+  omega
+
+private theorem hits_nonunit_power (hx : 0 < x) (hp : p.Prime) (ho : Odd p)
+    (ht : 2*x^60 < squareOrder p) (hp' : x^58 ≤ p) (hd : x^29 ≤ orderOf (2 : ZMod p))
+    (hr : p ∣ r) : (pairHits (x^60) p r).card ≤ 36*x^58 := by
+  let d := orderOf (2 : ZMod p)
+  let Q := 2*x^60/d
+  obtain ⟨U,hc,h₀,hu⟩ := pairHits_nonunit hp ho hr ht
+  refine h₀.trans ?_
+  rcases le_total (x^31) d with he|he
+  · have hq : Q ≤ 2*x^29 := pow_div hx he (by decide)
+    have h' : Q+1 ≤ 3*x^29 := by
+      have : 0 < x^29 := by positivity
+      omega
+    refine (Nat.mul_le_mul (Nat.mul_le_mul_left _ (hc.trans h')) h').trans ?_
+    rw [show 2*(3*x^29)*(3*x^29) = 18*x^58 by ring]
+    omega
+  have hq : Q ≤ 2*x^31 := pow_div hx hd (by decide)
+  have h' : Q+1 ≤ 3*x^31 := by
+    have : 0 < x^31 := by positivity
+    omega
+  have hcard := box_nonunit hx hp' (he.trans (Nat.pow_le_pow_right hx (by decide))) hq hc hu
+  refine (Nat.mul_le_mul (Nat.mul_le_mul_left _ hcard) h').trans ?_
+  rw [show 2*(6*x^24)*(3*x^31) = 36*x^55 by ring]
+  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hx (by decide))
+
+set_option exponentiation.threshold 512 in
+private theorem hits_unit_power (hx : 0 < x) (hp : p.Prime) (ho : Odd p)
+    (ht : 2*x^60 < squareOrder p) (hp' : x^58 ≤ p) (hd : x^29 ≤ orderOf (2 : ZMod p))
+    (hr : ¬p ∣ r) : (pairHits (x^60) p r).card ≤ 42*x^56 := by
+  let d := orderOf (2 : ZMod p)
+  let Q := (x^60-1)/d
+  rcases le_total (2*x^50) d with h|h
+  · have hs := pairHits_cube_periodic_of_not_dvd hp ho
+      (by positivity : 0 < x^50) (Nat.pow_le_pow_right hx (by decide)) h hr (L:=x^60)
+    apply (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp
+    apply Nat.le_of_mul_le_mul_right _ (by positivity : 0 < (x^50)^4)
+    refine hs.trans ?_
+    rw [show ((42*x^56)^3)*(x^50)^4 = 74088*x^368 by ring,←pow_mul]
+    exact Nat.mul_le_mul (by decide) (Nat.pow_le_pow_right hx (by decide))
+  have hq : Q ≤ 2*x^31 := (Nat.div_le_div_right (show x^60-1 ≤ 2*x^60 by omega)).trans
+    (pow_div hx hd (by decide))
+  have hw : ¬Wieferich p := by
+    intro hw
+    rw [← wieferich_prime_order_eq hw] at ht
+    exact ht.not_ge (h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hx (by decide))))
+  have h0 := pairHits_lift_slope_le hp ho hw hr ((pairHitResidues_le_order hp ho (x^60) r).trans h)
+    (le_refl Q) (x^25)
+  have h1 : x^25*(2*x^50)*(1+2*(2*Q^2/p)) ≤ 34*x^79 :=
+    (Nat.mul_le_mul_left _ (span_term hx hp' hq)).trans_eq (by ring)
+  have h2 : Q*(2*x^50 + 2*x^25*(x^25-1)) ≤ 8*x^81 :=
+    (Nat.mul_le_mul hq (Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.sub_le _ _)) _)).trans_eq
+      (by ring)
+  have hle : x^79 ≤ x^81 := Nat.pow_le_pow_right hx (by decide)
+  apply Nat.le_of_mul_le_mul_left _ (by positivity : 0 < x^25)
+  refine h0.trans ((Nat.add_le_add h1 h2).trans ?_)
+  rw [show x^25*(42*x^56) = 42*x^81 by ring]
+  omega
+
+theorem pairHits_power_saving (hx : 0 < x) (hp : p.Prime) (ho : Odd p)
+    (ht : 2*x^60 < squareOrder p) (hp' : x^58 ≤ p) (hd : x^29 ≤ orderOf (2 : ZMod p))
+    (r : ℕ) : (pairHits (x^60) p r).card ≤ 42*x^58 := by
+  by_cases hr : p ∣ r
+  · exact (hits_nonunit_power hx hp ho ht hp' hd hr).trans (Nat.mul_le_mul_right _ (by decide))
+  exact (hits_unit_power hx hp ho ht hp' hd hr).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hx (by decide)))
+
+#print axioms Erdos11.pairHits_power_saving
 
 end Erdos11
 end

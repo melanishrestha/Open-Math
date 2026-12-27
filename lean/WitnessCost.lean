@@ -605,3 +605,159 @@ theorem pair_failure_all_odd (A : ℕ) :
 
 end Erdos11
 end
+
+@[expose] public section
+open Finset
+namespace Erdos11
+
+variable {P : Finset ℕ} {n s x m : ℕ}
+
+private theorem prime_two (hp : OddPrimes P) (p) (h : p ∈ P) : 2^1 ≤ p := (hp p h).1.two_le
+
+private theorem rare_hits {a : ℕ}
+    (hx : 0 < x) (hp : OddPrimes P) (ht : ∀ p ∈ P, 2*x^60 < squareOrder p)
+    (hn : 0 < n) (hu : n ≤ 2^(a*x^60)) (hr : ∀ p ∈ P, p ∣ n ∨ p ≤ 8*x^60) :
+    (∑ p ∈ P, (pairHits (x^60) p (pairTarget n p)).card) ≤ (42*a+1349)*x^118 := by
+  let f := fun p => (pairHits (x^60) p (pairTarget n p)).card
+  let R (p : ℕ) := orderOf (2:ZMod p) ≤ x^29 ∨ p ≤ x^58
+  let U := P.filter R
+  let V := P.filter (fun p => ¬R p)
+  have hU : OddPrimes U := fun p ph => hp p (mem_filter.mp ph).1
+  have hc : P.card ≤ a*x^60 + 4*(8*x^60) := by
+    simpa using hit_card hp (prime_two hp) hn hu hr
+  have hl : U.card ≤ 5*x^58 := by
+    have h := prime_order_cost (D:=x^29) (U:=x^58) hU (prime_two hU) (fun p ph =>
+      (mem_filter.mp ph).2)
+    rw [one_mul,← pow_mul] at h
+    have : x^(29*2) ≤ x^58 := Nat.pow_le_pow_right hx (by decide)
+    omega
+  have h1 : ∑ p ∈ U, f p ≤ 5*x^118 := by
+    calc
+      _ ≤ ∑ _p ∈ U, x^60 := by
+        refine sum_le_sum fun p ph => pairHits_short_linear (hU p ph).1 (hU p ph).2 ?_ _
+        have := ht p (mem_filter.mp ph).1
+        omega
+      _ = U.card*x^60 := by rw [sum_const,smul_eq_mul]
+      _ ≤ _ := (Nat.mul_le_mul_right _ hl).trans_eq (by ring)
+  have h2 : ∑ p ∈ V, f p ≤ (42*a+1344)*x^118 := by
+    calc
+      _ ≤ ∑ _p ∈ V, 42*x^58 := by
+        refine sum_le_sum fun p ph => ?_
+        obtain ⟨ph,h⟩ := mem_filter.mp ph
+        exact pairHits_power_saving hx (hp p ph).1 (hp p ph).2 (ht p ph)
+          (le_of_not_ge (fun h' => h (.inr h'))) (le_of_not_ge (fun h' => h (.inl h'))) _
+      _ = V.card*(42*x^58) := by rw [sum_const,smul_eq_mul]
+      _ ≤ (a*x^60 + 4*(8*x^60))*(42*x^58) :=
+        Nat.mul_le_mul_right _ ((card_le_card (filter_subset ..)).trans hc)
+      _ = (42*a+1344)*x^118 := by ring
+  rw [← sum_filter_add_sum_filter_not P R]
+  exact (Nat.add_le_add h1 h2).trans_eq (by ring)
+
+def AboveThreshold (p n m s : ℕ) : Prop :=
+  ¬p ∣ n ∧ 8*m^3 < p ∧ 8*m^4 < p*s^2 ∧ m^2 < orderOf (2 : ZMod p)*s^2
+
+noncomputable def strongPrimes (P : Finset ℕ) (n m s : ℕ) : Finset ℕ := by
+  classical
+  exact P.filter (fun p => AboveThreshold p n m s)
+
+theorem mem_strongPrimes {p : ℕ} :
+    p ∈ strongPrimes P n m s ↔ p ∈ P ∧ AboveThreshold p n m s := by
+  classical
+  rw [strongPrimes,mem_filter]
+
+#print axioms Erdos11.mem_strongPrimes
+
+private theorem unit_tail_hits (hm : 0 < m) (hs : 0 < s) (hp : OddPrimes P)
+    (ht : ∀ p ∈ P, m^3 < squareOrder p) (ho : Odd n)
+    (hr : ∀ p ∈ P, ¬p ∣ n ∧ 8*m^3 < p) :
+    s*(∑ p ∈ P, (pairHits (m^3) p (pairTarget n p)).card) ≤
+      26*m^2*s^2*(strongPrimes P n m s).card + 2574*m^6 := by
+  classical
+  let f := fun p => (pairHits (m^3) p (pairTarget n p)).card
+  have hmax (p) (ph : p ∈ P) : f p ≤ m^3 :=
+    pairHits_short_linear (hp p ph).1 (hp p ph).2 (ht p ph).le _
+  have h (u : ℕ) (hu : 0 < u) :
+      s^2*(P.filter (fun p => 26*m^2*s*u < f p)).card*u^2 ≤ 33*m^4 := by
+    let R := P.filter (fun p => 26*m^2*s*u < f p)
+    have hR : OddPrimes R := fun p ph => hp p (mem_filter.mp ph).1
+    rw [show s^2*R.card*u^2 = 1*R.card*(s*u)^2 by ring]
+    apply hit_tail hR (prime_two hR) (Nat.mul_pos hs hu)
+    intro p ph
+    obtain ⟨ph',hf⟩ := mem_filter.mp ph
+    obtain ⟨hpr,hod⟩ := hR p ph
+    obtain ⟨hn,hp'⟩ := hr p ph'
+    by_contra! e
+    rw [mul_assoc (26*m^2)] at hf
+    exact hf.not_ge (pairHits_high_order_full hpr hod (pairTarget_unit ho hod hn) hm
+      (Nat.mul_pos hs hu) (ht _ ph').le hp' e.1.le e.2.le)
+  have hu := weak_square_sum (by exact Nat.succ_le_of_lt (by positivity : 0 < 26*m^2*s) : 1 ≤ 26*m^2*s) hmax h
+  let E := P.filter fun p => ¬AboveThreshold p n m s
+  have hE : OddPrimes E := fun p ph => hp p (mem_filter.mp ph).1
+  have hl : 1*E.card*s^2 ≤ 33*m^4 := by
+    apply hit_tail hE (prime_two hE) hs
+    intro p ph
+    obtain ⟨hph,he⟩ := mem_filter.mp ph
+    by_contra! hh
+    exact he ⟨(hr _ hph).1,(hr _ hph).2,hh⟩
+  have he : P.card = (strongPrimes P n m s).card + E.card := by
+    unfold strongPrimes E
+    exact (card_filter_add_card_filter_not ..).symm
+  rw [he] at hu
+  apply Nat.le_of_mul_le_mul_left _ hs
+  change s*(s*(∑ p ∈ P, f p)) ≤ _
+  linarith only [hu,Nat.mul_le_mul_left (26*m^2*s) hl]
+
+theorem high_pair_cost {a : ℕ} (hx : 0 < x) (hs : 0 < s)
+    (hp : OddPrimes P) (ht : ∀ p ∈ P, 2*x^60 < squareOrder p)
+    (ho : Odd n) (hu : n ≤ 2^(a*x^60)) :
+    s*(∑ p ∈ P, (pairHits (x^60) p (pairTarget n p)).card) ≤
+      26*x^40*s^2*(strongPrimes P n (x^20) s).card + 2574*x^120 + s*((42*a+1349)*x^118) := by
+  classical
+  let U := P.filter fun p => ¬p ∣ n ∧ 8*x^60 < p
+  let V := P.filter fun p => ¬(¬p ∣ n ∧ 8*x^60 < p)
+  have hpU : OddPrimes U := fun p ph => hp p (mem_filter.mp ph).1
+  have hpV : OddPrimes V := fun p ph => hp p (mem_filter.mp ph).1
+  have hr (p) (ph : p ∈ V) : p ∣ n ∨ p ≤ 8*x^60 := by
+    by_cases h : p ∣ n
+    · exact Or.inl h
+    exact Or.inr (le_of_not_gt (fun h' => (mem_filter.mp ph).2 ⟨h,h'⟩))
+  have hn : 0 < n := by
+    rw [Nat.odd_iff] at ho
+    omega
+  have h1 := rare_hits hx hpV (fun p ph => ht p (mem_filter.mp ph).1) hn hu hr
+  have htU (p) (ph : p ∈ U) : (x^20)^3 < squareOrder p := by
+    have := ht p (mem_filter.mp ph).1
+    rw [← pow_mul,show 20*3 = 60 by decide]
+    omega
+  have h2 := unit_tail_hits (m:=x^20) (by positivity) hs hpU htU ho
+    (fun p ph => by rw [← pow_mul]; exact (mem_filter.mp ph).2)
+  have hc : strongPrimes U n (x^20) s ⊆ strongPrimes P n (x^20) s := by
+    intro p ph
+    obtain ⟨ph,h⟩ := mem_strongPrimes.mp ph
+    exact mem_strongPrimes.mpr ⟨(mem_filter.mp ph).1,h⟩
+  rw [← sum_filter_add_sum_filter_not P (fun p => ¬p ∣ n ∧ 8*x^60 < p),mul_add]
+  refine Nat.add_le_add ?_ (Nat.mul_le_mul_left _ h1)
+  rw [← pow_mul,← pow_mul,← pow_mul] at h2
+  exact h2.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ (card_le_card hc)) _)
+
+#print axioms Erdos11.high_pair_cost
+
+theorem high_pair_many {g : ℕ} (hg : 0 < g) (hx : 1024*g ≤ x)
+    (hp : OddPrimes P) (ht : ∀ p ∈ P, 2*x^60 < squareOrder p)
+    (ho : Odd n) (hu : n ≤ 2^(8*x^60))
+    (hc : (x^60)^2 ≤ 2*g^2*(∑ p ∈ P, (pairHits (x^60) p (pairTarget n p)).card)) :
+    x^80 ≤ 2^21*g^4*(strongPrimes P n (x^20) (16384*g^2)).card := by
+  have hx' : 0 < x := by omega
+  have hb := high_pair_cost hx' (by positivity : 0 < 16384*g^2) hp ht ho hu
+  have h1 := Nat.mul_le_mul_left 8192 hc
+  have h2 : 16384*g^2*((42*8+1349)*x^118) ≤ 32*x^120 := by
+    linarith only [Nat.mul_le_mul_right (32*x^118) (Nat.pow_le_pow_left hx 2),
+      Nat.zero_le (g^2*x^118)]
+  apply Nat.le_of_mul_le_mul_left _ (by positivity : 0 < 5586*x^40)
+  linarith only [h1,h2,hb,Nat.zero_le
+    (x^40*g^4*(strongPrimes P n (x^20) (16384*g^2)).card)]
+
+#print axioms Erdos11.high_pair_many
+
+end Erdos11
+end

@@ -9,6 +9,7 @@ public import Erdos11
 public import Events
 public import ExponentSieve
 public import Grids
+public import GrowingCaps
 public import LiftSlope
 public import Moments
 public import Obstructions
@@ -23,6 +24,7 @@ public import PrimeIncidence
 public import PrimeJets
 public import PrimePlane
 public import PrimeSurface
+public import ShortWindows
 public import Sift
 public import SmallOrders
 public import SquareWindows
