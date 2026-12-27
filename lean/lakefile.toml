@@ -1,6 +1,6 @@
 name = "erdos11"
 version = "0.1.0"
-defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Entropy", "Flex", "Support", "WordCover", "Fiber", "Patterns", "Joint", "Run", "Kernel", "Exact", "Roots", "Proth", "Blocks", "Late", "JointLate", "Transfer", "HighBits", "ZeroRoots", "Cost", "Thousand", "Density", "Natural", "Diagonal", "Slots", "Third", "RefinedUpper", "RefinedLower", "Bessel", "ResidueMoment", "PairMoment", "CliqueProjection", "WeightedClique", "ReverseFourier", "ReverseWeight", "WalkBound", "WalkLower", "ThreeWalk", "Deletion", "LowLabel", "Clipping", "Spectrum", "Restriction", "Common", "SignedLift"]
+defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Entropy", "Flex", "Support", "WordCover", "Fiber", "Patterns", "Joint", "Run", "Kernel", "Exact", "Roots", "Proth", "Blocks", "Late", "JointLate", "Transfer", "HighBits", "ZeroRoots", "Cost", "Thousand", "Density", "Natural", "Diagonal", "Slots", "Third", "RefinedUpper", "RefinedLower", "Bessel", "ResidueMoment", "PairMoment", "CliqueProjection", "WeightedClique", "ReverseFourier", "ReverseWeight", "WalkBound", "WalkLower", "ThreeWalk", "Deletion", "LowLabel", "Clipping", "Spectrum", "Restriction", "Common", "SignedLift", "OrderedLemma"]
 
 [[require]]
 name = "mathlib"
@@ -162,3 +162,6 @@ name = "Common"
 
 [[lean_lib]]
 name = "SignedLift"
+
+[[lean_lib]]
+name = "OrderedLemma"
