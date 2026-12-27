@@ -49,6 +49,7 @@ import Clipping
 import Spectrum
 import Restriction
 import Common
+import SignedLift
 import Lean.Util.CollectAxioms
 
 open Lean
