@@ -1,6 +1,6 @@
 name = "erdos11"
 version = "0.1.0"
-defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Flex", "Cost"]
+defaultTargets = ["Erdos11", "Certificate", "Cover", "Saturation", "Ordinary", "Gap", "SmallOrders", "OrderCount", "Flex", "Fiber", "Patterns", "Joint", "Run", "Kernel", "Exact", "Roots", "Proth", "Blocks", "Late", "JointLate", "Transfer", "HighBits", "ZeroRoots", "Cost", "Thousand", "Density", "Natural", "Diagonal", "Third", "RefinedUpper", "RefinedLower"]
 
 [[require]]
 name = "mathlib"
@@ -35,4 +35,67 @@ name = "OrderCount"
 name = "Flex"
 
 [[lean_lib]]
+name = "Fiber"
+
+[[lean_lib]]
+name = "Patterns"
+
+[[lean_lib]]
+name = "Joint"
+
+[[lean_lib]]
+name = "Run"
+
+[[lean_lib]]
+name = "Kernel"
+
+[[lean_lib]]
+name = "Exact"
+
+[[lean_lib]]
+name = "Roots"
+
+[[lean_lib]]
+name = "Proth"
+
+[[lean_lib]]
+name = "Blocks"
+
+[[lean_lib]]
+name = "Late"
+
+[[lean_lib]]
+name = "JointLate"
+
+[[lean_lib]]
+name = "Transfer"
+
+[[lean_lib]]
+name = "HighBits"
+
+[[lean_lib]]
+name = "ZeroRoots"
+
+[[lean_lib]]
 name = "Cost"
+
+[[lean_lib]]
+name = "Thousand"
+
+[[lean_lib]]
+name = "Density"
+
+[[lean_lib]]
+name = "Natural"
+
+[[lean_lib]]
+name = "Diagonal"
+
+[[lean_lib]]
+name = "Third"
+
+[[lean_lib]]
+name = "RefinedUpper"
+
+[[lean_lib]]
+name = "RefinedLower"
