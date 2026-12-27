@@ -6,7 +6,7 @@ package erdos11 where
 
 require mathlib from git "https://github.com/leanprover-community/mathlib4.git" @ "v4.36.0"
 
-def targets := "Erdos11 SmallOrders Covers Patterns Witnesses Pairs Certificates Moments Events Grids Checks".splitOn " "
+def targets := "Erdos11 SmallOrders Covers Patterns Witnesses Pairs Certificates Moments Events Grids Orders Checks".splitOn " "
 
 @[default_target]
 lean_lib Erdos11 where
