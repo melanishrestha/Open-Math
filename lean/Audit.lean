@@ -22,6 +22,7 @@ private def complete (actual expected : List Name) : Bool :=
 #guard !complete [`a, `a] [`a, `a]
 
 private def generated : List Name := [
+  `Erdos11.ordinaryCyclo._proof_1, `Erdos11.pairWeight.eq_1, `Erdos11.coverPeriod.eq_1,
   `Erdos11.Ordered.success.congr_simp,
   `Erdos11.ExponentCover._proof_1, `Erdos11.Ordered.Z.eq_1,
   `Erdos11.Ordered.compatible.congr_simp, `Erdos11.Ordered.compatible.eq_1,
