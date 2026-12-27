@@ -23,6 +23,7 @@ public import PrimeFactors
 public import PrimeIncidence
 public import PrimeJets
 public import PrimePlane
+public import PrimeRows
 public import PrimeSurface
 public import ShortWindows
 public import Sift

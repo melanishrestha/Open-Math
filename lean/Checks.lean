@@ -24,6 +24,7 @@ import Pairs
 import Patterns
 import PowerSquares
 import PrimeIncidence
+import PrimeRows
 import ShortWindows
 import Sift
 import SmallOrders
@@ -5332,3 +5333,13 @@ theorem pair_power {n : ℕ} (hn : 2640 ≤ n.log2.log2) (ho : Odd n) (hf : ¬Tw
   exact hc
 
 end Checks.Growing
+
+namespace Checks.PrimeRows
+
+open Finset Erdos11.PrimeRows
+
+theorem row_edges : row 4 3 9 3 = range 4 ∧ row 4 3 3 3 = ∅ ∧
+    row 4 5 18 3 = {0} ∧ row 4 5 19 3 = {3} := by
+  decide +kernel
+
+end Checks.PrimeRows
