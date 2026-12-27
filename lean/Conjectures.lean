@@ -2,6 +2,7 @@ module
 
 public import BoundedCovers
 public import Certificates
+public import CoverPeriods
 public import Covers
 public import Diagonals
 public import Erdos11

@@ -466,3 +466,291 @@ theorem frequent_grid_of_step_16573 {a d : ℕ} (hd : 0 < d) (ha : Odd a)
 
 end Erdos11
 end
+
+@[expose] public section
+open Finset
+namespace Erdos11.Diagonal
+
+def audited : Finset ℕ :=
+  {7,17,23,31,41,43,47,71,73,79,89,97,103,109,113,127,151,241,257}
+
+def tagOrder : ℕ → ℕ
+  | 7 => 21
+  | 17 => 136
+  | 23 => 253
+  | 31 => 155
+  | 41 => 820
+  | 43 => 602
+  | 47 => 1081
+  | 71 => 2485
+  | 73 => 657
+  | 79 => 3081
+  | 89 => 979
+  | 97 => 4656
+  | 103 => 5253
+  | 109 => 3924
+  | 113 => 3164
+  | 127 => 889
+  | 151 => 2265
+  | 241 => 5784
+  | 257 => 4112
+  | _ => 0
+
+def tagCap : ℕ → ℕ
+  | 7 | 23 | 47 | 71 | 97 => 5
+  | 17 | 43 | 79 | 103 | 109 | 113 | 241 | 257 => 4
+  | 31 | 89 => 3
+  | 73 | 127 | 151 => 2
+  | 41 => 6
+  | _ => 8
+
+def tagLoss (p : ℕ) : ℚ := (8 - (tagCap p:ℚ)) / tagOrder p
+
+private theorem order_certificate :
+    ∀ p ∈ audited, p.Prime ∧ Odd p ∧ ¬ (2^(p-1) ≡ 1 [MOD p^2]) ∧ 0 < tagOrder p ∧
+      2^(tagOrder p) ≡ 1 [MOD p^2] ∧
+      ∀ q ∈ (tagOrder p).primeFactors, ¬ 2^(tagOrder p/q) ≡ 1 [MOD p^2] := by
+  decide +kernel
+
+private def sameTag (p i j : ℕ) : Prop :=
+  (c j % (p^2))^(tagOrder p) ≡ (c i % (p^2))^(tagOrder p) [MOD p^2]
+
+private instance (p i j : ℕ) : Decidable (sameTag p i j) := by
+  unfold sameTag
+  infer_instance
+
+set_option maxHeartbeats 2000000 in
+private theorem tag_certificate :
+    ∀ p ∈ audited, ∀ i : Fin 8, ((range 8).filter (sameTag p i)).card ≤ tagCap p := by
+  decide +kernel
+
+theorem audited_facts {p : ℕ} (hp : p ∈ audited) :
+    p.Prime ∧ Odd p ∧ ¬Wieferich p ∧ squareOrder p = tagOrder p := by
+  obtain ⟨h,ho,hn,ht,he,hd⟩ := order_certificate _ hp
+  refine ⟨h,ho,fun h => hn h.2.2,?_⟩
+  apply orderOf_eq_of_pow_and_pow_div_prime
+  · rw [← ZMod.natCast_eq_natCast_iff,Nat.cast_pow,Nat.cast_ofNat,Nat.cast_one] at he
+    exact he
+  intro q hq hqn he'
+  apply hd q (Nat.mem_primeFactors.mpr ⟨hq,hqn,ht.ne'⟩)
+  rw [← ZMod.natCast_eq_natCast_iff,Nat.cast_pow,Nat.cast_ofNat,Nat.cast_one]
+  exact he'
+
+theorem ordinary_tags {p : ℕ} (hp : p ∈ audited) (r : ℕ) :
+    (tags p r).card ≤ tagCap p := by
+  by_cases h : (tags p r).Nonempty
+  · obtain ⟨i,hi⟩ := h
+    refine (card_le_card ?_).trans (tag_certificate p hp ⟨i,mem_range.mp (mem_filter.mp hi).1⟩)
+    intro j hj
+    refine mem_filter.mpr ⟨(mem_filter.mp hj).1,?_⟩
+    have hh := (mem_filter.mp hj).2.trans (mem_filter.mp hi).2.symm
+    rw [(audited_facts hp).2.2.2] at hh
+    exact ((Nat.mod_modEq _ _).pow _).trans (hh.trans ((Nat.mod_modEq _ _).pow _).symm)
+  rw [not_nonempty_iff_eq_empty.mp h,card_empty]
+  exact Nat.zero_le _
+
+theorem ordinary_weight {p : ℕ} (hp : p ∈ audited) (r : ℕ) :
+    (∑ i ∈ range 8, weight p r i) + tagLoss p ≤ 8 * (1/(squareOrder p:ℚ)) := by
+  have h := ordinary_tags hp r
+  have hs : (range 8).filter (· ∈ tags p r) = tags p r := by
+    ext i
+    simp only [tags,mem_filter]
+    tauto
+  unfold weight tagLoss
+  rw [← sum_filter,hs,sum_const,nsmul_eq_mul,← mul_div_assoc,mul_one,
+    ← (audited_facts hp).2.2.2,← add_div,← mul_div_assoc,mul_one]
+  apply div_le_div_of_nonneg_right _ (by positivity)
+  linarith only [show ((tags p r).card:ℚ) ≤ tagCap p by exact_mod_cast h]
+
+theorem tag_total : (1752:ℚ) < 364*(8*(667/1000)-2629/3360+∑ p ∈ audited, tagLoss p) := by
+  decide +kernel
+
+#print axioms Erdos11.Diagonal.audited_facts
+#print axioms Erdos11.Diagonal.ordinary_tags
+#print axioms Erdos11.Diagonal.ordinary_weight
+#print axioms Erdos11.Diagonal.tag_total
+
+end Erdos11.Diagonal
+end
+
+@[expose] public section
+open Finset
+open scoped Classical
+namespace Erdos11
+namespace Diagonal
+
+private theorem exceptional_separation {p A B d : ℕ} (hp : p ≠ 0) (h2 : 2^d ≡ 1 [MOD p])
+    (hne : ¬ A^d ≡ B^d [MOD p]) (i j : ℕ) :
+    ¬ p*A*2^i ≡ p*B*2^j [MOD p^2] := by
+  intro eq
+  rw [mul_assoc, mul_assoc, sq] at eq
+  have h := (Nat.ModEq.mul_left_cancel' hp eq).pow d
+  rw [mul_pow, mul_pow, ← pow_mul 2, ← pow_mul 2, Nat.mul_comm i, Nat.mul_comm j,
+    pow_mul, pow_mul] at h
+  have he := ((h2.pow i).mul_left (A^d)).symm.trans (h.trans ((h2.pow j).mul_left (B^d)))
+  exact hne (by simpa only [one_pow, mul_one] using he)
+
+private theorem charge_clashes (i j : ℕ) :
+    (¬ c 1 * 2^i ≡ c 3 * 2^j [MOD 17^2]) ∧ (¬ c 2 * 2^i ≡ c 6 * 2^j [MOD 257^2]) := by
+  rw [show c 1 = 17 * 1 by decide, show c 3 = 17 * 241 by decide,
+      show c 2 = 257 * 1 by decide, show c 6 = 257 * 65281 by decide]
+  exact ⟨exceptional_separation (d := 8) (by decide) (by decide) (by decide) i j,
+    exceptional_separation (d := 16) (by decide) (by decide) (by decide) i j⟩
+
+private theorem remove_charges (r : ℕ → ℕ) :
+    ∃ f : ℕ → ℕ, (∑ i ∈ range 8, charge (f i) i) = 3/16 ∧
+      ∀ i, (f i).Prime → ∀ k, ¬ c i * 2^k ≡ r (f i) [MOD (f i)^2] := by
+  have aux (p a b : ℕ) (h : ∀ i j, ¬ c a * 2^i ≡ c b * 2^j [MOD p^2]) :
+      ∃ t, (t = a ∨ t = b) ∧ ∀ k, ¬ c t * 2^k ≡ r p [MOD p^2] := by
+    by_cases ha : ∀ k, ¬ c a * 2^k ≡ r p [MOD p^2]
+    · exact ⟨a,Or.inl rfl,ha⟩
+    push Not at ha
+    obtain ⟨i,hi⟩ := ha
+    exact ⟨b,Or.inr rfl,fun j hj => h i j (hi.trans hj.symm)⟩
+  obtain ⟨a,ha,h1⟩ := aux 17 1 3 (fun i j => (charge_clashes i j).1)
+  obtain ⟨b,hb,h2⟩ := aux 257 2 6 (fun i j => (charge_clashes i j).2)
+  refine ⟨fun i => if i = a then 17 else if i = b then 257 else 0,?_,?_⟩
+  · rcases ha with rfl|rfl <;> rcases hb with rfl|rfl <;> decide +kernel
+  intro i hi
+  dsimp only at hi ⊢
+  by_cases e : i = a
+  · subst i
+    rw [ite_eq_left rfl]
+    exact h1
+  rw [ite_eq_right e] at hi ⊢
+  by_cases f : i = b
+  · subst i
+    rw [ite_eq_left rfl]
+    exact h2
+  rw [ite_eq_right f] at hi
+  exact (Nat.not_prime_zero hi).elim
+
+private theorem row_saving {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r)
+    {i : ℕ} (hi : i < 8) (q : ℕ)
+    (hq : q.Prime → ∀ k, ¬ c i * 2^k ≡ r q [MOD q^2]) :
+    1 + charge q i ≤ (∑ p ∈ P, weight p (r p) i) + loss i := by
+  let L := coverPeriod P
+  let H := fun p => hits L p (r p) i
+  have hL : 0 < L := coverPeriod_positive hp
+  have sub : range L ⊆ (P.erase q).biUnion H := by
+    intro k hk
+    obtain ⟨p,ph,he⟩ := hc (k,4*i+k)
+    have hh : c i * 2^k ≡ r p [MOD p^2] := by rwa [c,add_mul,one_mul,← pow_add]
+    have hn : p ≠ q := by rintro rfl; exact hq (hp p ph).1 k hh
+    exact mem_biUnion.mpr ⟨p,mem_erase.mpr ⟨hn,ph⟩,mem_filter.mpr ⟨hk,hh⟩⟩
+  have hc' : L ≤ ∑ p ∈ P.erase q, (H p).card := by
+    simpa only [card_range] using (card_le_card sub).trans card_biUnion_le
+  have hnodup : ∀ i : Fin 8, (primes i).Nodup := by decide +kernel
+  have hcharge : charge q i + (∑ p ∈ P.erase q, charge p i) ≤ loss i := by
+    rw [← sum_insert (f:=fun p => charge p i) (notMem_erase q P)]
+    unfold charge loss
+    rw [← sum_filter, ← List.sum_toFinset _ (hnodup ⟨i,hi⟩)]
+    apply sum_le_sum_of_subset_of_nonneg
+    · exact fun p h => List.mem_toFinset.mpr (mem_filter.mp h).2
+    · intros
+      positivity
+  have hw : (∑ p ∈ P.erase q, weight p (r p) i) ≤ ∑ p ∈ P, weight p (r p) i := by
+    refine sum_le_sum_of_subset_of_nonneg (erase_subset ..) (fun _ _ _ => ?_)
+    unfold weight
+    split <;> positivity
+  have hfull : 1 ≤ (∑ p ∈ P.erase q, weight p (r p) i) + ∑ p ∈ P.erase q, charge p i := by
+    apply le_of_mul_le_mul_left _ (show 0 < (L : ℚ) by positivity)
+    rw [mul_one,← sum_add_distrib,mul_sum]
+    calc
+      _ ≤ ((∑ p ∈ P.erase q, (H p).card : ℕ) : ℚ) := by exact_mod_cast hc'
+      _ ≤ _ := by
+        rw [Nat.cast_sum]
+        refine sum_le_sum fun p h => ?_
+        have ph := (mem_erase.mp h).2
+        exact hits_bound (hp _ ph).1 (hp _ ph).2 hi (dvd_lcm (f:=squareOrder) ph) _
+  linarith only [hcharge,hw,hfull]
+
+private theorem ordinary_total {U : Finset ℕ} (hu : OddPrimes U)
+    (ho : ∀ p ∈ U, ¬Wieferich p) (r : ℕ → ℕ) :
+    (∑ p ∈ U, ∑ i ∈ range 8, weight p (r p) i) + ∑ p ∈ audited, tagLoss p <
+      8*(333/1000:ℚ) := by
+  let S := U ∪ audited
+  have hp : OddPrimes S := by
+    intro p ph
+    rcases mem_union.mp ph with h|h
+    · exact hu p h
+    exact ⟨(audited_facts h).1,(audited_facts h).2.1⟩
+  have hn (p : ℕ) (ph : p ∈ S) : ¬Wieferich p := by
+    rcases mem_union.mp ph with h|h
+    · exact ho p h
+    exact (audited_facts h).2.2.1
+  have ha : U ⊆ S := subset_union_left
+  have hb : audited ⊆ S := subset_union_right
+  have hweight : (∑ p ∈ U, ∑ i ∈ range 8, weight p (r p) i) ≤
+      ∑ p ∈ S, ∑ i ∈ range 8, weight p (r p) i := by
+    refine sum_le_sum_of_subset_of_nonneg ha (fun _ _ _ => sum_nonneg fun _ _ => ?_)
+    unfold weight
+    split <;> positivity
+  refine (add_le_add_left hweight _).trans_lt (lt_of_le_of_lt ?_
+    (mul_lt_mul_of_pos_left (ordinary_mass hp hn) (by norm_num : (0:ℚ) < 8)))
+  have he : (∑ p ∈ S, if p ∈ audited then tagLoss p else 0) = ∑ p ∈ audited, tagLoss p := by
+    rw [← sum_filter,filter_mem_eq_inter,inter_eq_right.mpr hb]
+  rw [← he,← sum_add_distrib,mul_sum]
+  refine sum_le_sum (fun p _ => ?_)
+  by_cases h : p ∈ audited
+  · rw [ite_eq_left h]
+    exact ordinary_weight h _
+  rw [ite_eq_right h,add_zero]
+  calc
+    _ ≤ ∑ _i ∈ range 8, (1/(squareOrder p:ℚ)) := by
+      refine sum_le_sum fun i _ => ?_
+      unfold weight
+      split <;> first | exact le_rfl | positivity
+    _ = _ := by rw [sum_const,nsmul_eq_mul,card_range,Nat.cast_ofNat]
+
+theorem adjusted_budget {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r) :
+    1820 < 364 * ∑ p ∈ P.filter Wieferich, ∑ i ∈ range 8, weight p (r p) i := by
+  obtain ⟨f,hf,hh⟩ := remove_charges r
+  have hrow : (∑ i ∈ range 8, ((1:ℚ) + charge (f i) i)) ≤
+      ∑ i ∈ range 8, ((∑ p ∈ P, weight p (r p) i) + loss i) :=
+    sum_le_sum fun i hi => row_saving hp hc (mem_range.mp hi) (f i) (hh i)
+  have hs : (∑ i ∈ range 8, loss i) = 2629 / 3360 := by
+    simp only [Finset.sum_range_succ,sum_range_zero]
+    decide +kernel
+  rw [sum_add_distrib,hf,sum_add_distrib,hs,sum_const,card_range,nsmul_eq_mul,Nat.cast_ofNat,sum_comm,
+    ← sum_filter_add_sum_filter_not P Wieferich] at hrow
+  have hu := ordinary_total (U:=P.filter fun p => ¬Wieferich p)
+    (fun p h => hp p (mem_filter.mp h).1) (fun _ h => (mem_filter.mp h).2) r
+  linarith only [hrow,hu,tag_total]
+
+end Diagonal
+
+theorem pair_cover_tag_loss {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r) :
+    ∃ W ⊆ P, 1821 ≤ W.card ∧ ∀ p ∈ W, Wieferich p := by
+  have hu : (∑ p ∈ P.filter Wieferich, ∑ i ∈ range 8, Diagonal.weight p (r p) i) ≤
+      ∑ _p ∈ P.filter Wieferich, (1 / 364 : ℚ) :=
+    sum_le_sum fun p h => Diagonal.weight_bound (mem_filter.mp h).2 (r p)
+  rw [sum_const,nsmul_eq_mul] at hu
+  have hb : 1820 < ((P.filter Wieferich).card : ℚ) := by
+    linarith only [hu,Diagonal.adjusted_budget hp hc]
+  exact ⟨P.filter Wieferich,filter_subset ..,by exact_mod_cast hb,fun _ h => (mem_filter.mp h).2⟩
+
+theorem pair_step_gt_18203 {a d : ℕ} (hd : 0 < d) (ha : Odd a)
+    (h : ∀ t : ℕ, ¬ Two (a + d*t)) : 10^18203 < d := by
+  obtain ⟨P,hp,hdiv,r,hc⟩ := two_progression_cover hd ha h
+  obtain ⟨W,hsub,hw,hall⟩ := pair_cover_tag_loss hp hc
+  rw [show 18203 = ((1821:ℕ)-2)*10+13 by decide]
+  exact wieferich_step_gt_of_card hd hall (fun p ph => hdiv p (hsub ph)) (by decide) hw
+
+open Filter in
+theorem frequent_grid_of_step_18203 {a d : ℕ} (hd : 0 < d) (ha : Odd a)
+    (h : d ≤ 10^18203) (K B : ℕ) :
+    ∃ᶠ t : ℕ in atTop, Odd (a+d*t) ∧ powerGrid (a+d*t) K B := by
+  rw [show 18203 = ((1821:ℕ)-2)*10+13 by decide] at h
+  exact frequent_grid_of_cover_bound hd ha
+    (fewWieferichSquares_of_bound hd (by decide : 2 ≤ 1821) h) pair_cover_tag_loss K B
+
+#print axioms Erdos11.Diagonal.adjusted_budget
+#print axioms Erdos11.pair_cover_tag_loss
+#print axioms Erdos11.pair_step_gt_18203
+#print axioms Erdos11.frequent_grid_of_step_18203
+end Erdos11
+end

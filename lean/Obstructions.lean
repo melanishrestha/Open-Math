@@ -1,6 +1,6 @@
 module
 
-public import BoundedCovers
+public import CoverPeriods
 public import WitnessCost
 
 @[expose] public section
@@ -195,37 +195,28 @@ theorem one_failure_all_odd (b C : ℕ) (hC : 0 < C) :
 
 #print axioms Erdos11.one_failure_all_odd
 
-def SingleResidue (n K : ℕ) : Prop :=
-  coverCheck 0 K = true ∧
-    ∀ m : ℕ, m ≡ n [MOD 2*modulusBound (orderBound K)] → Odd m ∧ ¬One m
+def SingleResidue (n K : ℕ) : Prop := Odd n ∧ Obstructed 0 K n
+
+theorem SingleResidue.progression {n K : ℕ} (h : SingleResidue n K) :
+    coverCheck 0 K = true ∧
+      ∀ m : ℕ, m ≡ n [MOD 2*modulusEnvelope K] → Odd m ∧ ¬One m := by
+  refine ⟨h.2.check,?_⟩
+  intro m hm
+  exact ⟨Nat.odd_iff.mpr ((hm.of_dvd (dvd_mul_right 2 _)).trans
+    (show n ≡ 1 [MOD 2] from Nat.odd_iff.mp h.1)),
+    (h.2.of_modEq (hm.of_dvd (dvd_mul_left _ _))).one⟩
+
+#print axioms Erdos11.SingleResidue.progression
 
 theorem single_residue {n K : ℕ} {P : Finset ℕ} {c : ℕ → ℕ}
     (hn : Odd n) (hp : OddPrimes P) (hk : WieferichCap P K) (hc : ExponentCover P c)
     (he : ∀ p ∈ P, 2^(c p+1) ≡ n [MOD p^2]) : SingleResidue n K := by
-  have ht := coverPeriod_positive hp
-  have hu : tupleCover (0+1) P (fun _ => n) := by
-    intro e
-    obtain ⟨p,ph,hj⟩ := hc (e 0+coverPeriod P-1)
-    have hshift : e 0 ≡ c p+1 [MOD squareOrder p] := by
-      have h1 := hj.add_right 1
-      rw [Nat.sub_add_cancel (by omega)] at h1
-      exact (Nat.left_modEq_add_iff.mpr (dvd_lcm (f:=squareOrder) ph)).trans h1
-    refine ⟨p,ph,?_⟩
-    simpa [powerSum] using (((pow_two_modEq_iff (hp p ph).1 (hp p ph).2 _ _).mpr hshift).trans
-      (he p ph))
-  refine ⟨(coverCheck_eq_true 0 K).mpr ⟨P,hp,hk,_,hu⟩,?_⟩
-  obtain ⟨Q,hs,hq⟩ := minimal_subcover hu
-  have hQ : OddPrimes Q := fun _ h => hp _ (hs h)
-  intro m hm
-  refine ⟨Nat.odd_iff.mpr ((hm.of_dvd (dvd_mul_right 2 _)).trans
-    (show n ≡ 1 [MOD 2] from Nat.odd_iff.mp hn)),?_⟩
-  rintro ⟨s,j,hf,h⟩
-  obtain ⟨p,ph,hj⟩ := hq.1 (fun _ => j)
-  have hd := square_dvd_bound (hQ p ph).1 (hQ p ph).2 (cap_order hQ (hk.mono hs) hq ph)
-  have heq : 2^j ≡ m [MOD p^2] := by
-    simpa [powerSum] using (hj.trans (hm.of_dvd (hd.trans (dvd_mul_left _ 2))).symm)
-  rw [h,Nat.right_modEq_add_iff,pow_two] at heq
-  exact Nat.squarefree_iff_prime_squarefree.mp hf p (hQ p ph).1 heq
+  refine ⟨hn,P,hp,hk,shifted_tuple (k:=1) hp ?_⟩
+  intro e
+  obtain ⟨p,ph,hj⟩ := hc (e 0)
+  refine ⟨p,ph,?_⟩
+  simpa only [powerSum,Fin.sum_univ_one] using
+    (((pow_two_modEq_iff (hp p ph).1 (hp p ph).2 _ _).mpr (hj.add_right 1)).trans (he p ph))
 
 #print axioms Erdos11.single_residue
 
@@ -440,13 +431,23 @@ end
 #print axioms Erdos11.screenGrid_card
 #print axioms Erdos11.regular_grid_sift
 
-theorem sift_or_many {K : ℕ} (hK : K < 1658) {ε : ℚ} (he : 0 < ε) (b C : ℕ) :
-    ∀ᶠ L : ℕ in atTop, ∀ n : ℕ, Odd n → 2^L ≤ n →
+theorem log2_allowance {e : ℚ} (he : 0 < e) (D : ℕ) :
+    ∀ᶠ m : ℕ in atTop, (D:ℚ) ≤ e * m.log2 := by
+  obtain ⟨k,hk⟩ := exists_nat_gt ((D:ℚ)/e)
+  filter_upwards [eventually_ge_atTop (2^k)] with m hm
+  have hl := (Nat.le_log2 ((Nat.two_pow_pos k).trans_le hm).ne').mpr hm
+  rw [mul_comm]
+  exact ((div_lt_iff₀ he).mp (hk.trans_le (by exact_mod_cast hl))).le
+
+#print axioms Erdos11.log2_allowance
+
+theorem sift_off_progressions (K : ℕ) {ε : ℚ} (he : 0 < ε) (b C : ℕ) :
+    ∀ᶠ L : ℕ in atTop, ∀ n : ℕ, Odd n → 2^L ≤ n → ¬Obstructed 1 K n →
       (∃ W, LowWitnesses n L b (C*L) W ∧ K < W.card) ∨
         (L:ℚ)^2*((capGap K)^2-ε) ≤ (siftPairs n L (C*L)).card := by
   classical
   filter_upwards [regular_pair_loss he b,eventually_ge_atTop (capLength K C)] with L hL hL'
-  intro n ho hn
+  intro n ho hn hg
   let B := C*L
   obtain ⟨W,hW,hcover,_⟩ := active_weight n L b B
   by_cases hbig : K < W.card
@@ -470,10 +471,7 @@ theorem sift_or_many {K : ℕ} (hK : K < 1658) {ε : ℚ} (he : 0 < ε) (b C : �
     intro p ph
     exact (mem_union.mp (hQ ph)).resolve_left fun h => (mem_filter.mp h).2.2.2.2 (hqw p ph)
   have hno : ¬SquareCover (fun z : ℕ × ℕ => 2^z.1+2^z.2) P (pairTarget n) := by
-    intro hc
-    obtain ⟨U,hu,hm,he⟩ := pair_cover_diagonals hp hc
-    have := hcap U hu he
-    omega
+    exact fun hc => hg (shifted_pair_obstructed ho hp hcap hc)
   have hl := screenGrid_card hp (WieferichCap.windows hp hcap hb hL') (capGap_pos K).le ho hno
   have hsub : regularPairs n L b (screenGrid P n L) ⊆ siftPairs n L B := by
     apply regular_grid_sift
@@ -489,29 +487,21 @@ theorem sift_or_many {K : ℕ} (hK : K < 1658) {ε : ℚ} (he : 0 < ε) (b C : �
   change (L:ℚ)^2*(capGap K ^ 2-ε) ≤ ((siftPairs n L B).card:ℚ)
   linarith only [hl,ht,hh]
 
-#print axioms Erdos11.sift_or_many
+#print axioms Erdos11.sift_off_progressions
 
-theorem log2_allowance {e : ℚ} (he : 0 < e) (D : ℕ) :
-    ∀ᶠ m : ℕ in atTop, (D:ℚ) ≤ e * m.log2 := by
-  obtain ⟨k,hk⟩ := exists_nat_gt ((D:ℚ)/e)
-  filter_upwards [eventually_ge_atTop (2^k)] with m hm
-  have hl := (Nat.le_log2 ((Nat.two_pow_pos k).trans_le hm).ne').mpr hm
-  rw [mul_comm]
-  exact ((div_lt_iff₀ he).mp (hk.trans_le (by exact_mod_cast hl))).le
-
-theorem pair_failure_cap {K : ℕ} (hK : K < 1658) (b C u v : ℕ) (hC : 0 < C) :
-    ∀ᶠ m : ℕ in atTop, ∀ n : ℕ, Odd n → 2^(m^3) ≤ n → n ≤ 2^(64*m^3) → ¬Two n →
+theorem pair_off_progressions (K : ℕ) (b C u v : ℕ) (hC : 0 < C) :
+    ∀ᶠ m : ℕ in atTop, ∀ n : ℕ, Odd n → 2^(m^3) ≤ n → n ≤ 2^(64*m^3) → ¬Two n → ¬Obstructed 1 K n →
       (∃ W, LowWitnesses n (m^3) b (C*m^3) W ∧ K < W.card) ∨
       ∃ P, PairWitnesses n m b (C*m^3) u v P ∧
         (capGap K)^2/52 * (m:ℚ)^4 ≤ P.card := by
   have hpos := capGap_pos K
   let e := (capGap K)^2 / 4
   have he : 0 < e := by unfold e; positivity
-  obtain ⟨l,hl⟩ := eventually_atTop.mp (sift_or_many hK he b C)
+  obtain ⟨l,hl⟩ := eventually_atTop.mp (sift_off_progressions K he b C)
   filter_upwards [many_pair_witnesses_sift he b,eventually_ge_atTop l,eventually_ge_atTop 1,
     log2_allowance (by positivity : 0 < e/2) ((162+v^2+4*u)*26)] with m hm hm' hm0 hD
-  intro n ho hn hu hno
-  refine (hl (m^3) (hm'.trans (Nat.le_self_pow (by decide) _)) n ho hn).imp_right (fun hs => ?_)
+  intro n ho hn hu hno hg
+  refine (hl (m^3) (hm'.trans (Nat.le_self_pow (by decide) _)) n ho hn hg).imp_right (fun hs => ?_)
   obtain ⟨P,hp,hc⟩ := hm _ u v (Nat.le_mul_of_pos_left _ hC) hD n ho hn hu hno
   refine ⟨P,hp,?_⟩
   rw [Nat.cast_pow] at hs
@@ -519,12 +509,12 @@ theorem pair_failure_cap {K : ℕ} (hK : K < 1658) (b C u v : ℕ) (hC : 0 < C) 
   unfold e at hs hc
   linarith only [hs,hc]
 
-#print axioms Erdos11.log2_allowance
-#print axioms Erdos11.pair_failure_cap
+#print axioms Erdos11.pair_off_progressions
 
-theorem pair_many_all {K : ℕ} (hK : K < 1658) :
+theorem pair_failure_residues (K : ℕ) :
     ∃ c : ℚ, 0 < c ∧ ∀ A : ℕ, ∀ᶠ n : ℕ in atTop, Odd n → ¬Two n →
       let T := n.log2
+      Obstructed 1 K n ∨
       (∃ W, SquareMatching n T A W ∧ K < W.card ∧
         ∀ p ∈ W, Wieferich p ∧ squareOrder p ≤ 2*(A+1)*T) ∨
       ∃ P, SquareMatching n T A P ∧ c*(T:ℚ)^4 ≤ (P.card:ℚ)^3 ∧ ∀ p ∈ P,
@@ -535,9 +525,12 @@ theorem pair_many_all {K : ℕ} (hK : K < 1658) :
   refine ⟨d^3/16,by positivity,?_⟩
   intro A
   obtain ⟨a,ha⟩ := eventually_atTop.mp
-    (pair_failure_cap hK (A+2) (2*(A+1)) (3*A) (2*A) (by omega))
+    (pair_off_progressions K (A+2) (2*(A+1)) (3*A) (2*A) (by omega))
   filter_upwards [eventually_ge_atTop (2^((max 256 a)^3))] with n hn
   intro ho hno
+  by_cases hg : Obstructed 1 K n
+  · exact .inl hg
+  right
   let T := n.log2
   obtain ⟨m,hm,hl,_,ht,_⟩ := cube_bracket (le_max_left ..) hn
   have hpos := (Nat.two_pow_pos _).trans_le hn
@@ -545,7 +538,7 @@ theorem pair_many_all {K : ℕ} (hK : K < 1658) :
   have hhigh : n ≤ 2^(64*m^3) :=
     Nat.lt_log2_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega))
   have ht' : T ≤ 2*m^3 := by omega
-  rcases ha m ((le_max_right ..).trans hm) n ho hlow hhigh hno with ⟨W,hw,hwc⟩|⟨P,hp,hc⟩
+  rcases ha m ((le_max_right ..).trans hm) n ho hlow hhigh hno hg with ⟨W,hw,hwc⟩|⟨P,hp,hc⟩
   · obtain ⟨hs,h⟩ := hw.matching hl ht'
     exact .inl ⟨W,hs,hwc,h⟩
   obtain ⟨hs,h⟩ := hp.matching hl ht'
@@ -556,6 +549,43 @@ theorem pair_many_all {K : ℕ} (hK : K < 1658) :
       (pow_le_pow_left₀ (by positivity) (by exact_mod_cast ht') _) (by positivity)
     _ = (d*(m:ℚ)^4)^3 := by ring
     _ ≤ _ := pow_le_pow_left₀ (by positivity) hc _
+
+#print axioms Erdos11.pair_failure_residues
+
+private theorem noPairClass {K n : ℕ} (hK : K < 1821) : ¬Obstructed 1 K n :=
+  fun h => hK.not_ge h.lower.1
+
+theorem sift_or_many {K : ℕ} (hK : K < 1821) {ε : ℚ} (he : 0 < ε) (b C : ℕ) :
+    ∀ᶠ L : ℕ in atTop, ∀ n : ℕ, Odd n → 2^L ≤ n →
+      (∃ W, LowWitnesses n L b (C*L) W ∧ K < W.card) ∨
+        (L:ℚ)^2*((capGap K)^2-ε) ≤ (siftPairs n L (C*L)).card := by
+  filter_upwards [sift_off_progressions K he b C] with L h
+  exact fun n ho hn => h n ho hn (noPairClass hK)
+
+#print axioms Erdos11.sift_or_many
+
+theorem pair_failure_cap {K : ℕ} (hK : K < 1821) (b C u v : ℕ) (hC : 0 < C) :
+    ∀ᶠ m : ℕ in atTop, ∀ n : ℕ, Odd n → 2^(m^3) ≤ n → n ≤ 2^(64*m^3) → ¬Two n →
+      (∃ W, LowWitnesses n (m^3) b (C*m^3) W ∧ K < W.card) ∨
+      ∃ P, PairWitnesses n m b (C*m^3) u v P ∧
+        (capGap K)^2/52 * (m:ℚ)^4 ≤ P.card := by
+  filter_upwards [pair_off_progressions K b C u v hC] with m h
+  exact fun n ho hn hu hf => h n ho hn hu hf (noPairClass hK)
+
+#print axioms Erdos11.pair_failure_cap
+
+theorem pair_many_all {K : ℕ} (hK : K < 1821) :
+    ∃ c : ℚ, 0 < c ∧ ∀ A : ℕ, ∀ᶠ n : ℕ in atTop, Odd n → ¬Two n →
+      let T := n.log2
+      (∃ W, SquareMatching n T A W ∧ K < W.card ∧
+        ∀ p ∈ W, Wieferich p ∧ squareOrder p ≤ 2*(A+1)*T) ∨
+      ∃ P, SquareMatching n T A P ∧ c*(T:ℚ)^4 ≤ (P.card:ℚ)^3 ∧ ∀ p ∈ P,
+        ¬p ∣ n ∧ A*T < squareOrder p ∧ A^3*T^4 < p^3 ∧
+        A^3*T^2 < orderOf (2 : ZMod p)^3 := by
+  obtain ⟨c,hc,ha⟩ := pair_failure_residues K
+  refine ⟨c,hc,fun A => ?_⟩
+  filter_upwards [ha A] with n h
+  exact fun ho hf => (h ho hf).resolve_left (noPairClass hK)
 
 #print axioms Erdos11.pair_many_all
 

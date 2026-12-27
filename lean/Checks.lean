@@ -2,6 +2,7 @@ module
 
 import BoundedCovers
 import Certificates
+import CoverPeriods
 import Covers
 import Diagonals
 import Erdos11
@@ -3646,24 +3647,6 @@ theorem all_nonunits_mislead :
   rw [exceptional_period]
   decide +kernel
 
-theorem exceptional_separation {p A B d : ℕ} (hp : p ≠ 0) (h2 : 2^d ≡ 1 [MOD p])
-    (hne : ¬ A^d ≡ B^d [MOD p]) (i j : ℕ) :
-    ¬ p*A*2^i ≡ p*B*2^j [MOD p^2] := by
-  intro eq
-  rw [mul_assoc, mul_assoc, sq] at eq
-  have h := (Nat.ModEq.mul_left_cancel' hp eq).pow d
-  rw [mul_pow, mul_pow, ← pow_mul 2, ← pow_mul 2, Nat.mul_comm i, Nat.mul_comm j,
-    pow_mul, pow_mul] at h
-  have he := ((h2.pow i).mul_left (A^d)).symm.trans (h.trans ((h2.pow j).mul_left (B^d)))
-  exact hne (by simpa only [one_pow, mul_one] using he)
-
-theorem charge_clashes (i j : ℕ) :
-    (¬ c 1 * 2^i ≡ c 3 * 2^j [MOD 17^2]) ∧ (¬ c 2 * 2^i ≡ c 6 * 2^j [MOD 257^2]) := by
-  rw [show c 1 = 17 * 1 by decide, show c 3 = 17 * 241 by decide,
-      show c 2 = 257 * 1 by decide, show c 6 = 257 * 65281 by decide]
-  exact ⟨exceptional_separation (d := 8) (by decide) (by decide) (by decide) i j,
-    exceptional_separation (d := 16) (by decide) (by decide) (by decide) i j⟩
-
 theorem no_small_cover {P : Finset ℕ} {r : ℕ → ℕ}
     (hp : ∀ p ∈ P, Nat.Prime p ∧ Odd p) (hsmall : (P.filter Wieferich).card ≤ 1657) :
     ∃ i j : ℕ, ∀ p ∈ P, ¬ 2^i + 2^j ≡ r p [MOD p^2] := by
@@ -5002,12 +4985,12 @@ namespace Checks.Positive
 theorem endpoint :
     ∃ c : ℚ, 0 < c ∧ ∀ A : ℕ, ∀ᶠ n : ℕ in atTop, Odd n → ¬Two n →
       let T := n.log2
-      (∃ W, SquareMatching n T A W ∧ 1658 ≤ W.card ∧
+      (∃ W, SquareMatching n T A W ∧ 1821 ≤ W.card ∧
         ∀ p ∈ W, Wieferich p ∧ squareOrder p ≤ 2*(A+1)*T) ∨
       ∃ P, SquareMatching n T A P ∧ c*(T:ℚ)^4 ≤ (P.card:ℚ)^3 ∧ ∀ p ∈ P,
         ¬p ∣ n ∧ A*T < squareOrder p ∧ A^3*T^4 < p^3 ∧
         A^3*T^2 < orderOf (2 : ZMod p)^3 :=
-  pair_many_all (K:=1657) (by decide)
+  pair_many_all (K:=1820) (by decide)
 
 theorem endpoint_window {P : Finset ℕ} {L C : ℕ}
     (hp : OddPrimes P) (hw : (P.filter Wieferich).card ≤ 1657)
@@ -5088,7 +5071,7 @@ theorem endpoint_floor {P : Finset ℕ} (hp : OddPrimes P) (hw : WieferichCap P 
   exact le_trans (by decide +kernel) h
 
 theorem cutoff_check :
-    coverCheck 0 248 = false ∧ coverCheck 1 1657 = false ∧ coverCheck 6 2700 = false := by
+    coverCheck 0 248 = false ∧ coverCheck 1 1820 = false ∧ coverCheck 6 2700 = false := by
   decide +kernel
 
 end Checks.Positive
@@ -5176,3 +5159,110 @@ theorem distinct_budget {n L b B : ℕ} {W P : Finset ℕ}
   rwa [card_union_of_disjoint hdis,card_image_of_injOn hi,card_image_of_injOn hj,card_range] at this
 
 end Checks.Single
+
+open Finset Erdos11 Erdos11.TupleGrowth
+open scoped Classical
+namespace Checks.Periods
+
+theorem corrected_total :
+    let s := 364*(8*(667/1000:ℚ)-2629/3360+3/16+∑ p ∈ Diagonal.audited, Diagonal.tagLoss p)
+    1820291/1000 < s ∧ s < 1820292/1000 ∧
+      1445 < (7*s-1176)/8 ∧ (7*s-1176)/8 < 1446 := by
+  decide +kernel
+
+theorem separated_cap {P : Finset ℕ} {r : ℕ → ℕ} {k K : ℕ}
+    (hp : OddPrimes P) (hw : WieferichCap P K) (hc : tupleCover (k+2) P r) : 1821 ≤ K := by
+  have ht := tuple_cover_mono hp hc (by omega : 1 ≤ k+1)
+  obtain ⟨W,hs,hb,hh⟩ := pair_cover_tag_loss hp (tuple_two_iff.mp ht)
+  exact hb.trans (hw W hs hh)
+
+theorem no_capped_pair (k K : ℕ) (h : K ≤ 1820) : coverCheck (k+1) K = false := by
+  cases he : coverCheck (k+1) K with
+  | false => rfl
+  | true =>
+    obtain ⟨P,hp,hw,r,hc⟩ := (coverCheck_eq_true _ _).mp he
+    exact ((separated_cap hp hw hc).not_gt (Nat.lt_succ_of_le h)).elim
+
+theorem cutoff {a : ℕ} (ha : Odd a) :
+    ∃ t : ℕ, Two (a + (10:ℕ)^18203*t) := by
+  by_contra! h
+  exact (lt_irrefl _) (pair_step_gt_18203 (by positivity) ha h)
+
+theorem two_adic_case :
+    periodBits 1 = 0 ∧ periodCost 3 = 1 ∧ periodBits 3 = 2 ∧
+      periodBits 256 = 8 ∧ periodCost 256 = 8 ∧ 2*3 = 3*2^periodCost 3 ∧
+      periodEnvelope 0 = 1 ∧ periodEnvelope 1 = 2 ∧ periodEnvelope 2 = 12 ∧
+      3 ∈ allowedPeriods 125 ∧ 3 ∉ allowedPeriods 124 := by
+  decide +kernel
+
+theorem zero_width : periodTable 1 0 0 1 ∧ ¬ periodTable 1 0 1 1 := by
+  decide +kernel
+
+theorem zero_cap (k n : ℕ) : ¬Obstructed k 0 n := by
+  intro h
+  have h1 := h.lower.1
+  split at h1 <;> omega
+
+theorem converse_fails : ¬One 1 ∧ ¬Obstructed 0 0 1 := by
+  refine ⟨?_,zero_cap _ _⟩
+  rintro ⟨k,l,hk,h⟩
+  have hpos := Nat.two_pow_pos l
+  have : k ≠ 0 := hk.ne_zero
+  omega
+
+theorem vacuous_empty : ¬tupleCover 1 ∅ (fun _ => 1) := by
+  intro h
+  obtain ⟨p,ph,_⟩ := h (fun _ => 0)
+  exact notMem_empty _ ph
+
+theorem empty_tuple : tupleCover 0 {3} (fun _ => 9) := by
+  intro e
+  exact ⟨3,mem_singleton_self _,by simp [powerSum]; decide⟩
+
+theorem pair_period {K k n : ℕ} (h : Obstructed (k+1) K n) :
+    ∃ D ∈ allowedPeriods K, periodBits D + 1446 ≤ K ∧ D*2^1446 ≤ 2^K := by
+  obtain ⟨P,hp,hw,hc,hd,_⟩ := h.minimal
+  have hh := minimal_cover_period_saving hp hw hc
+  rw [ite_eq_right (Nat.succ_ne_zero k)] at hh
+  exact ⟨coverPeriod P,hd,pair_period_bits hp hw hc,hh⟩
+
+theorem anchors :
+    blockSize 0 3 = 1 ∧ blockSize 3 3 = 42 ∧ blockSize 10 3 = 1351 ∧
+    blockSize 16 16 = 2448023843 ∧ (23:ℕ)^418 < 2^1891 := by
+  decide +kernel
+
+theorem positive_needed :
+    OddPrimes {3} ∧ (∀ p ∈ ({3} : Finset ℕ), ∃ t ∈ ({0} : Finset ℕ), squareOrder p ∣ t) ∧
+      ¬ 2*(∑ p ∈ ({3} : Finset ℕ), p.log2) ≤ ∑ t ∈ ({0} : Finset ℕ), t := by
+  refine ⟨?_,fun _ _ => ⟨0,mem_singleton_self _,dvd_zero _⟩,by decide +kernel⟩
+  intro p ph
+  rw [mem_singleton.mp ph]
+  decide
+
+theorem zero_cutoff :
+    4*(∑ p ∈ (∅ : Finset ℕ), p.log2) + 0/2*(0/2+1) ≤ 0*(0+1) :=
+  compressed_order_cost (by simp [OddPrimes]) (by simp)
+
+theorem nineteenth {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : tupleCover (19+1) P r) :
+    ∃ W ⊆ P, (∀ p ∈ W, Wieferich p ∧ 100000 < p ∧ 67108864 ≤ p) ∧
+      2103734603584 < W.card :=
+  growth (n:=1) hp hc (by decide)
+
+theorem first_23 {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : tupleCover (6107+1) P r) :
+    ∃ W ⊆ P, 23 < 2*W.card ∧ ∀ p ∈ W,
+      Wieferich p ∧ 100000 < p ∧ 23 ≤ p ∧ 736 < squareOrder p^2 :=
+  growth_orders (k:=6107) hp hc
+
+theorem arity_offset {k K n : ℕ} (h : Obstructed (6107+k) K n) :
+    23^(k+1) < K := by
+  obtain ⟨P,hp,hw,hc⟩ := h
+  simpa only [show 6107+k-6106=k+1 by omega] using cap_growth hp hw hc
+
+theorem specific_period_check :
+    ¬periodSearch 0 0 ∧ coverCheck 1 1820 = false ∧
+      modulusEnvelope 122 = 1 ∧ modulusEnvelope 124 = 3 := by
+  decide +kernel
+
+end Checks.Periods
