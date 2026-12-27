@@ -1393,8 +1393,9 @@ theorem frequent_grid_of_cover_bound {a d k : ℕ} (hd : 0 < d) (ha : Odd a)
 open Filter in
 theorem frequent_grid_of_step_6033 {a d : ℕ} (hd : 0 < d) (ha : Odd a)
     (h : d ≤ 10^6033) (K B : ℕ) :
-    ∃ᶠ t : ℕ in atTop, Odd (a+d*t) ∧ powerGrid (a+d*t) K B :=
-  frequent_grid_of_cover_bound hd ha
+    ∃ᶠ t : ℕ in atTop, Odd (a+d*t) ∧ powerGrid (a+d*t) K B := by
+  rw [show 6033 = ((604:ℕ)-2)*10+13 by decide] at h
+  exact frequent_grid_of_cover_bound hd ha
     (fewWieferichSquares_of_bound hd (by decide : 2 ≤ 604) h) pair_cover_overlap K B
 
 #print axioms frequent_grid_of_cover_bound
