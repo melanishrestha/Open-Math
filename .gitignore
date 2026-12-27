@@ -1,3 +1,6 @@
 .lake/
 *.olean
 *.ilean
+**/__pycache__/
+/_site/
+/.venv/

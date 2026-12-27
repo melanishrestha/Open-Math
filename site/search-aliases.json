@@ -1,0 +1,5 @@
+{
+  "squarefree-shifts": ["square-free shifts", "square free shifts", "failure_density", "density_one_power_iff", "density_two_powers_iff", "sparse_iff_tendsto_zero"],
+  "ordered-local-lemma": ["ordered Lovász local lemma", "LLL", "ordered_local_lemma", "exists_ordered_assignment"],
+  "erdos-11": ["Erdős 11", "Erdos #11", "Erdos11", "erdos_11", "squarefree plus a power of two", "power of 2"]
+}
