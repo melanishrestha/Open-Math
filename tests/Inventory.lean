@@ -57,6 +57,9 @@ import GcdGrid
 import ResidueOverlap
 import ResidueGrid
 import GraphGrid
+import DoubleRoot
+import PairField
+import PairZero
 import Lean.Util.CollectAxioms
 
 open Lean
