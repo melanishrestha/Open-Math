@@ -1,0 +1,9 @@
+# Lean verification status
+
+| Note | Status | Checked scope and remaining gap |
+| --- | --- | --- |
+| [Squarefree shifts](../results/squarefree-shifts/) | Complete | [Failure density and periodic obstruction criteria](../lean/Patterns.lean). |
+| [Ordered local lemma](../results/ordered-local-lemma/) | Complete | [Success bound, assignment, coordinate budgets and split scores](../lean/Events.lean). |
+| [Erdős Problem 11](../results/erdos-11/) | Partial | [Covering reductions](../lean/Erdos11.lean) and [progression bounds](../lean/Pairs.lean). No proof of eventual representation. |
+
+[Shared package](formalization.md) · [Written results](lean-status-written.md) · [Checks](verification.md)
