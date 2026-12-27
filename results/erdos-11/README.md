@@ -6,6 +6,11 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 
 | Checked result | Lean proof |
 | --- | --- |
+| Among all natural numbers, the densities of odd failures are at most $10^{-1058}$ for one power and $10^{-7930}$ for two. | [One](../../lean/FailureDensity.lean#L546) · [Two](../../lean/FailureDensity.lean#L393) |
+| For orders forming a divisibility chain, a one-power cover exists exactly when the sum of their reciprocals reaches one. Applied to prime squares dividing Fermat numbers, this gives a conditional obstruction. | [Chains](../../lean/OrderChains.lean#L175) · [Fermat numbers](../../lean/OrderChains.lean#L784) |
+| If no one-power cover exists, the reciprocal-order series converges on orders whose prime factors lie in any fixed finite set. | [Restricted series](../../lean/OrderChains.lean#L659) |
+| Any two-power cover needs at least five distinct orders in one interval $[m,2m)$ from Wieferich primes above 100,000. | [Orders](../../lean/PeriodGrids.lean#L263) |
+| For odd $a$ and positive $d$ dividing a product of powers of $2^{q^j}-1$ for at most four primes $q$, for each fixed grid size and exponent cutoff, the indices $i$ giving odd $a+di$ with such a grid have positive lower density. | [Grids](../../lean/PeriodGrids.lean#L464) |
 | Zero density of odd failures is equivalent to the absence of a finite cover. | [Patterns](../../lean/Patterns.lean#L706) |
 | A two-power cover requires at least 1,821 distinct Wieferich primes. | [Separated diagonals](../../lean/Diagonals.lean#L725) |
 | For each sufficiently large odd one-power failure $n$, either at least 249 Wieferich primes above 100,000 or at least $T/1951$ primes of order above $T$ have squares dividing distinct positive differences $n-2^i$. | [One power](../../lean/Obstructions.lean#L156) |

@@ -8,6 +8,7 @@ import Diagonals
 import Erdos11
 import Events
 import ExponentSieve
+import FailureDensity
 import Grids
 import GrowingCaps
 import LiftSlope
@@ -18,10 +19,12 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 import Moments
 import Obstructions
+import OrderChains
 import OrderFront
 import Orders
 import Pairs
 import Patterns
+import PeriodGrids
 import PowerSquares
 import PrimeIncidence
 import PrimeRows
@@ -5343,3 +5346,31 @@ theorem row_edges : row 4 3 9 3 = range 4 ∧ row 4 3 3 3 = ∅ ∧
   decide +kernel
 
 end Checks.PrimeRows
+
+namespace Checks.Covering
+
+open Erdos11 Finset Filter
+
+theorem endpoints : fermatMass 0 = 0 ∧ fermatMass 3 = 0 ∧
+    Width.band 364 = 0 ∧ Width.band 2911 = 0 ∧ Width.band 2912 = 1 := by
+  decide +kernel
+
+theorem repeated : ∃ c : ℕ → ℕ, ∀ j : ℕ, ∃ i ∈ range 2, j ≡ c i [MOD 2] := by
+  have h : PeriodChain (range 2) (fun _ => 2) := fun _ _ _ _ => .inl dvd_rfl
+  apply (h.cover_iff (by decide)).mpr
+  norm_num
+
+theorem empty_period {d : ℕ} (hd : 0 < d) {X : Finset ℕ} (hs : X ⊆ range d)
+    (h : ∀ n ∈ X, Odd n ∧ ∀ t, ¬One (n+d*t)) (hl : d < 10^1058) : X = ∅ := by
+  have h1 := one_residue_rarity hd hs h
+  apply card_eq_zero.mp
+  by_contra! he
+  exact hl.not_ge ((Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero he)).trans h1)
+
+theorem dyadic {a d j : ℕ} (ha : Odd a) (hd : 0 < d) (h : d ∣ 2^(2^j)-1)
+    (K B : ℕ) : ∃ c : ℕ, 0 < c ∧ ∀ᶠ N : ℕ in atTop,
+      N ≤ c * countBelow (fun i => Odd (a+d*i) ∧ powerGrid (a+d*i) K B) N := by
+  apply Width.product_density hd ha {2} (fun _ => j) (fun _ => 1) (by simp [Nat.prime_two]) (by simp)
+  simpa using h
+
+end Checks.Covering
