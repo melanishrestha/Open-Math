@@ -2,6 +2,7 @@ module
 
 import Certificates
 import Covers
+import Diagonals
 import Erdos11
 import Events
 import Grids
@@ -11,10 +12,13 @@ import Mathlib.RingTheory.Polynomial.Cyclotomic.Expand
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 import Moments
+import OrderFront
 import Orders
 import Pairs
 import Patterns
+import PowerSquares
 import SmallOrders
+import SquareWindows
 import Stepanov
 import Witnesses
 
@@ -3538,3 +3542,441 @@ theorem zero_special : (182,0) ∈ pairHits 364 1093 0 := by
   exact ⟨⟨by decide, by decide⟩, by decide +kernel⟩
 
 end Checks.Step
+
+namespace Checks.Diagonals
+open Finset Filter Erdos11 Erdos11.Diagonal
+open scoped Classical
+
+set_option maxRecDepth 6000
+set_option maxHeartbeats 450000
+
+theorem small_order {p n : ℕ} (hp : Nat.Prime p) (ho : Odd p)
+    (he : p^2 ∣ 2^n-1)
+    (hl : ∀ i : Fin n, i.val = 0 ∨ ¬ p^2 ∣ 2^i.val-1) (hn : 0 < n) :
+    squareOrder p = n := by
+  have h := (order_dvd_mersenne (p^2) n).mpr he
+  apply le_antisymm (Nat.le_of_dvd hn h)
+  by_contra! hh
+  exact (hl ⟨_,hh⟩).elim (squareOrder_pos hp ho).ne'
+    (fun e => e ((order_dvd_mersenne _ _).mp (dvd_refl _)))
+
+theorem six : squareOrder 3 = 6 := by
+  apply small_order <;> decide +kernel
+
+theorem exceptional_period : squareOrder 17 = 136 := by
+  apply small_order <;> decide +kernel
+
+theorem exact_losses :
+    (List.range 8).map loss = [0, 1/8, 1/16, 1/6, 1/32, 3/20, 5/48, 1/7] := by
+  decide +kernel
+
+theorem exact_threshold :
+    (8 * (667/1000 : ℚ) - ((List.range 8).map loss).sum) * 364 = 4972487/3000 ∧
+    (1657 : ℚ) < 4972487/3000 ∧ (4972487/3000 : ℚ) < 1658 := by
+  decide +kernel
+
+theorem exact_charges :
+    charge 17 0 = 0 ∧ charge 17 1 = 1/8 ∧ charge 17 7 = 1/8 ∧
+    charge 257 2 = 1/16 ∧ charge 257 6 = 1/16 ∧ charge 673 6 = 1/48 ∧
+    charge 15790321 7 = 1/56 ∧ charge 17 8 = 0 := by
+  decide +kernel
+
+theorem zero_period (r : ℕ) :
+    (↑(hits 0 17 r 1).card : ℚ) ≤ 0 * (weight 17 r 1 + charge 17 1) := by
+  simpa only [Nat.cast_zero] using
+    (hits_bound (L := 0) (p := 17) (i := 1) (by decide) (by decide) (by decide) (dvd_zero _) r)
+
+theorem repeated_exception :
+    (hits 136 17 17 1).card = 17 ∧
+    (hits 136 17 (17 + 289) 1).card = 17 ∧
+    hits 136 17 0 1 = ∅ ∧ hits 136 17 1 1 = ∅ := by
+  decide +kernel
+
+theorem exceptional_need_charge :
+    136 * weight 17 17 1 < (↑(hits 136 17 17 1).card : ℚ) := by
+  rw [repeated_exception.1, weight, exceptional_period]
+  split <;> norm_num
+
+theorem need_whole_period :
+    ¬ squareOrder 3 ∣ 1 ∧
+    (1 : ℚ) * (weight 3 2 0 + charge 3 0) < ↑(hits 1 3 2 0).card := by
+  rw [six, weight, six, show (hits 1 3 2 0).card = 1 by decide +kernel,
+    show charge 3 0 = 0 by decide +kernel]
+  split <;> norm_num
+
+theorem ordinary_tight :
+    (↑(hits 12 3 2 0).card : ℚ) = 12 * (weight 3 2 0 + charge 3 0) := by
+  have ht : 0 ∈ tags 3 2 := mem_filter.mpr ⟨by decide, Nat.ModEq.refl _⟩
+  rw [weight, ite_eq_left ht, six, show charge 3 0 = 0 by decide +kernel,
+    show (hits 12 3 2 0).card = 2 by decide +kernel]
+  norm_num
+
+theorem w1 : Wieferich 1093 := ⟨by norm_num, by decide, by decide +kernel⟩
+
+theorem w2 : Wieferich 3511 := ⟨by norm_num, by decide, by decide +kernel⟩
+
+theorem sharp_tag (i : ℕ) (hi : i < 8) :
+    tags 1093 (c i) = {i} := by
+  have h := tags_bound w1 (c i)
+  rw [known_square_orders.1, show 364 / 364 = (1 : ℕ) by decide] at h
+  have hm : i ∈ tags 1093 (c i) := mem_filter.mpr ⟨mem_range.mpr hi, Nat.ModEq.refl _⟩
+  exact (eq_of_subset_of_card_le (singleton_subset_iff.mpr hm) (by simpa using h)).symm
+
+theorem sharp_weight (i : ℕ) (hi : i < 8) :
+    (∑ j ∈ range 8, weight 1093 (c i) j) = 1 / 364 := by
+  simp [weight, sharp_tag i hi, known_square_orders.1, hi]
+
+theorem second_bound (r : ℕ) : (tags 3511 r).card ≤ 4 := by
+  simpa only [known_square_orders.2, show 1755 / 364 = (4 : ℕ) by decide] using tags_bound w2 r
+
+theorem outside_range (p r : ℕ) : weight p r 8 = 0 := by
+  simp [weight, tags]
+
+theorem all_nonunits_mislead :
+    1 ∈ tags 17 0 ∧ hits 136 17 0 1 = ∅ := by
+  refine ⟨?_, repeated_exception.2.2.1⟩
+  apply mem_filter.mpr
+  rw [exceptional_period]
+  decide +kernel
+
+theorem exceptional_separation {p A B d : ℕ} (hp : p ≠ 0) (h2 : 2^d ≡ 1 [MOD p])
+    (hne : ¬ A^d ≡ B^d [MOD p]) (i j : ℕ) :
+    ¬ p*A*2^i ≡ p*B*2^j [MOD p^2] := by
+  intro eq
+  rw [mul_assoc, mul_assoc, sq] at eq
+  have h := (Nat.ModEq.mul_left_cancel' hp eq).pow d
+  rw [mul_pow, mul_pow, ← pow_mul 2, ← pow_mul 2, Nat.mul_comm i, Nat.mul_comm j,
+    pow_mul, pow_mul] at h
+  have he := ((h2.pow i).mul_left (A^d)).symm.trans (h.trans ((h2.pow j).mul_left (B^d)))
+  exact hne (by simpa only [one_pow, mul_one] using he)
+
+theorem charge_clashes (i j : ℕ) :
+    (¬ c 1 * 2^i ≡ c 3 * 2^j [MOD 17^2]) ∧ (¬ c 2 * 2^i ≡ c 6 * 2^j [MOD 257^2]) := by
+  rw [show c 1 = 17 * 1 by decide, show c 3 = 17 * 241 by decide,
+      show c 2 = 257 * 1 by decide, show c 6 = 257 * 65281 by decide]
+  exact ⟨exceptional_separation (d := 8) (by decide) (by decide) (by decide) i j,
+    exceptional_separation (d := 16) (by decide) (by decide) (by decide) i j⟩
+
+theorem no_small_cover {P : Finset ℕ} {r : ℕ → ℕ}
+    (hp : ∀ p ∈ P, Nat.Prime p ∧ Odd p) (hsmall : (P.filter Wieferich).card ≤ 1657) :
+    ∃ i j : ℕ, ∀ p ∈ P, ¬ 2^i + 2^j ≡ r p [MOD p^2] := by
+  by_contra! h
+  have hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r := fun ij => h ij.1 ij.2
+  obtain ⟨W,sub,hw,he⟩ := pair_cover_diagonals hp hc
+  have hs : W ⊆ P.filter Wieferich := fun p ph => mem_filter.mpr ⟨sub ph, he p ph⟩
+  have := (hw.trans (card_le_card hs)).trans hsmall
+  omega
+
+theorem end_row_budget {P : Finset ℕ} {r : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : ∀ i j : ℕ, ∃ p ∈ P, 2^i + 2^j ≡ r p [MOD p^2]) :
+    3669/7000 < ∑ p ∈ P.filter Wieferich, weight p (r p) 7 := by
+  have hcov : SquareCover (fun ij : ℕ × ℕ => 2^ij.1 + 2^ij.2) P r := fun ij => hc ij.1 ij.2
+  exact (show (3669 / 7000 : ℚ) = 667 / 1000 - loss 7 by decide +kernel) ▸
+    row_budget hp hcov (by decide : 7 < 8)
+
+theorem endpoint (a : ℕ) (ha : Odd a) :
+    ∃ t k l m : ℕ, Squarefree k ∧ a + 10^16573*t = k + 2^l + 2^m := by
+  change ∃ t : ℕ, Two (a + 10^16573*t)
+  by_contra! h
+  exact (lt_irrefl _) (pair_step_gt_16573 (by positivity) ha h)
+
+theorem odd_step_frequent (B : ℕ) : ∃ᶠ t : ℕ in atTop,
+    Odd (1+1*t) ∧ ∃ k l m : ℕ, Squarefree k ∧ B < l ∧ l < m ∧ 1+1*t = k + 2^l + 2^m := by
+  apply (frequent_grid_of_step_16573 (d := 1) (a := 1) (by decide) (by decide)
+    (one_le_pow₀ (by decide)) 1 B).mono
+  rintro t ⟨ho,a,b,L,ha,_,hab,grid⟩
+  obtain ⟨k,hk,he⟩ := grid 0 (by decide) 0 (by decide)
+  refine ⟨ho,k,a,b,hk,ha,by omega,?_⟩
+  simpa only [zero_mul, add_zero, add_assoc] using he
+
+theorem grid_endpoint (K B : ℕ) :
+    ∃ᶠ t : ℕ in atTop, Odd (1+10^16573*t) ∧ powerGrid (1+10^16573*t) K B :=
+  frequent_grid_of_step_16573 (by positivity) (by decide) le_rfl K B
+
+end Checks.Diagonals
+
+namespace Checks.Windows
+open Finset Erdos11
+
+theorem check1 {n L k : ℕ} (hn : Odd n) (hl : 2^L ≤ n) (hk : 5 ≤ k)
+    {E : Finset ℕ} (he : E ⊆ Icc 1 L)
+    (hd : ∀ i ∈ E, ∃ d : ℕ, d^2 ∣ n-2^i ∧ n-2^i ≤ 2^(6*k)*d^2) :
+    k*E.card ≤ 6*2^(6*k)+3*k := by
+  have hc := global_kernel_count hn hl (Nat.two_pow_pos k) he (by
+    intro i hi
+    obtain ⟨d,⟨m,hm⟩,hb⟩ := hd i hi
+    obtain ⟨h1,h2⟩ := mem_Icc.mp (he hi)
+    have hle := (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) h2).trans hl
+    have := dvd_pow_self 2 (by omega : i ≠ 0)
+    have ho := Nat.odd_iff.mp hn
+    have hp : 0 < d^2*m := by omega
+    rw [hm,mul_comm (d^2),mul_comm 6 k,pow_mul] at hb
+    exact ⟨m,d,Nat.pos_of_mul_pos_left hp,
+      Nat.le_of_mul_le_mul_right hb (Nat.pos_of_mul_pos_right hp),hm.trans (mul_comm ..)⟩)
+  rw [mul_comm 6 k,pow_mul]
+  have h := Nat.mul_le_mul_left k hc
+  rw [mul_add,mul_left_comm k 6,mul_comm k 3] at h
+  have := dyadic_square_cost hk
+  omega
+
+theorem check2 {n L k : ℕ} (hn : Odd n) (hl : 2^L ≤ n) (hk : 5 ≤ k) (hf : ¬One n)
+    (F : Finset ℕ) (hs : k*F.card+6*2^(6*k)+3*k < k*L) :
+    ∃ i ∈ Icc 1 L, i ∉ F ∧ ∃ p : ℕ, p.Prime ∧ Odd p ∧
+      p^2 ∣ n-2^i ∧ 2^(6*k)*p^2 < n-2^i := by
+  obtain ⟨G,hg,hc,hw⟩ := one_global_failure_cutoff hn hl hk hf
+  have h : ¬ G ⊆ F := by
+    intro h
+    have := Nat.mul_le_mul_left k (card_le_card h)
+    omega
+  obtain ⟨i,hi,hnf⟩ := not_subset.mp h
+  obtain ⟨⟨p,hp,ho,hd⟩,hb⟩ := hw i hi
+  rw [mul_comm 6 k,pow_mul]
+  exact ⟨i,hg hi,hnf,p,hp,ho,hd,hb p hd⟩
+
+theorem check3 {n b k : ℕ} (hn : Odd n) (hl : (2^(b+1))^3+2^(b+1) ≤ n)
+    (hk : 5 ≤ k) (hf : ¬Two n) (hs : 2^(6*k) < k*(b*(b-1)/2)) :
+    ∃ i j : ℕ, 1 ≤ i ∧ i < j ∧ j ≤ b ∧
+      ∀ d : ℕ, d^2 ∣ n-(2^i+2^j) → 2^(6*k)*d^2 < n-(2^i+2^j) := by
+  obtain ⟨G,hg,hc,hw⟩ := two_failure_log_cutoff hn hl hk hf
+  have hp : 0 < G.card := by
+    by_contra! h
+    rw [show G.card = 0 by omega,mul_zero,zero_add] at hc
+    omega
+  obtain ⟨z,hz⟩ := card_pos.mp hp
+  obtain ⟨h,hlt⟩ := mem_filter.mp (hg hz)
+  rw [mul_comm 6 k,pow_mul]
+  exact ⟨z.1+1,z.2+1,by omega,by omega,mem_range.mp (mem_product.mp h).2,(hw z hz).2⟩
+
+theorem check4 (x : ℕ) (hx : x%4 = 1) : 217*345*473*601 ≠ x^2 :=
+  absolute_four_nonsquare (M:=128) (N:=216) (H:=384) (k:=4)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) hx
+
+theorem check5 (x : ℕ) (hx : x%4 = 1) : 513*641*769*1025 ≠ x^2 :=
+  absolute_four_nonsquare (M:=128) (N:=512) (H:=512) (k:=4)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) hx
+
+theorem check6 (x : ℕ) (hx : x%4 = 1) : 513*769*897*1025 ≠ x^2 :=
+  absolute_four_nonsquare (M:=128) (N:=512) (H:=512) (k:=4)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) hx
+
+theorem check7 : 1*9*25*49 = (105:ℕ)^2 ∧ 105%4 = 1 ∧
+    1 ≡ 9 [MOD 8] ∧ 1 ≡ 25 [MOD 8] ∧ 1 ≡ 49 [MOD 8] ∧
+    4*((1:ℤ)*49+9*25-2*105)-((1:ℤ)+49-9-25)^2 = 0 ∧
+    ¬8*48^3 ≤ (1:ℕ)*8^3 := by decide
+
+theorem check8 : 513*513*641*641 = (328833:ℕ)^2 ∧ 328833%4 = 1 ∧
+    513 ≡ 641 [MOD 128] ∧ 8*128^3 ≤ (512:ℕ)*128^3 := by decide
+
+theorem check9 : 961*1089 = (1023:ℕ)^2 ∧ 961 ≡ 1089 [MOD 128] ∧
+    (1023:ℕ)%4 ≠ 961%4 ∧ 8*128^3 ≤ 961*128^3 := by decide
+
+theorem check10 : ({961,1089} : Finset ℕ).card ≤ 6 := by
+  have h := absolute_kernel_count (S:={961,1089}) (M:=128) (N:=961) (H:=128) (k:=4)
+    (t:=1) (by decide) (by decide) (by intro x hx; simp at hx; rcases hx with rfl|rfl <;> decide)
+    (by intro x hx; simp at hx; rcases hx with rfl|rfl <;> rw [Nat.odd_iff])
+    (by intro x hx y hy; simp at hx hy; rcases hx with rfl|rfl <;> rcases hy with rfl|rfl <;> decide)
+    le_rfl (by
+      intro x hx
+      simp at hx
+      rcases hx with rfl|rfl
+      · exact ⟨1,31,by decide⟩
+      exact ⟨1,33,by decide⟩)
+  exact h.trans (by decide)
+
+theorem check11 {S : Finset ℕ} (hi : S ⊆ Icc 0 0) (ho : ∀ a ∈ S, Odd a) :
+    S.card ≤ 6 := by
+  have h := absolute_kernel_count (S:=S) (M:=8) (N:=0) (H:=0) (k:=0)
+    (t:=1) (by decide) (by decide) hi ho
+    (by
+      intro a ha b hb
+      have h1 := mem_Icc.mp (hi ha)
+      have h2 := mem_Icc.mp (hi hb)
+      exact congrArg (fun z : ℕ => z%8) (show a = b by omega))
+    le_rfl (by
+      intro a ha
+      have h1 := mem_Icc.mp (hi ha)
+      exact ⟨1,0,by omega,by decide,by simp; omega⟩)
+  exact h.trans (by decide)
+
+theorem check12 : (0,2) ∈ pairIndices 3 ∧ (2,0) ∉ pairIndices 3 ∧ (2,2) ∉ pairIndices 3 ∧
+    pairShift (0,2) = 10 ∧ dyadicSum (0,2) = 5 ∧ dyadicSum (0,3) = 9 ∧
+    9-dyadicSum (0,2) = 2^2 ∧ 2^3 ≤ (9:ℕ) ∧ 9-pairShift (0,2) = 0 ∧
+    (0:ℕ)^2 ∣ 9-pairShift (0,2) ∧ (1:ℕ)^2 ∣ 9-pairShift (0,2) ∧
+    ¬3^2*64*1^2 < 9-pairShift (0,2) := by decide
+
+theorem check13 : (pairIndices 0).card = 0 ∧ (pairIndices 1).card = 0 ∧ (pairIndices 2).card = 1 := by
+  rw [pairIndices_card,pairIndices_card,pairIndices_card]
+  decide
+
+theorem check14 : ({0} : Finset ℕ).card * ({0} : Finset ℕ).card ≤ 1^2*(0+1) := by
+  apply signed_kernel_sieve (D:=1) (M:=1) (n:=2) (K:=0) (by decide) (by decide) (by decide)
+  · intro r hr
+    obtain rfl := mem_singleton.mp hr
+    decide
+  intro s hs
+  obtain rfl := mem_singleton.mp hs
+  exact ⟨0,0,0,by decide⟩
+
+theorem check15 : ({5,7,9} : Finset ℕ).card * ({1,2} : Finset ℕ).card ≤ 2^2*(9+3) := by
+  apply signed_kernel_sieve (D:=2) (M:=3) (n:=11) (K:=9) (by decide) (by decide) (by decide)
+  · intro r hr
+    simp at hr
+    rcases hr with rfl|rfl <;> decide
+  intro s hs
+  simp at hs
+  rcases hs with rfl|rfl|rfl
+  · exact ⟨1,2,1,by decide⟩
+  · exact ⟨1,1,1,by decide⟩
+  exact ⟨0,0,1,by decide⟩
+
+theorem check16 : ({(2,2),(3,3)} : Finset (ℕ × ℕ)).card^5 ≤ 128^5*99^4 := by
+  apply fixed_kernel_pair_sublinear (n:=17) (m:=1) (by rw [Nat.odd_iff])
+  intro z hz
+  simp at hz
+  rcases hz with rfl|rfl
+  · exact ⟨by decide,by decide,by decide,3,by decide⟩
+  exact ⟨by decide,by decide,by decide,1,by decide⟩
+
+theorem check17 {n L : ℕ} (ho : Odd n) (hn : 2^L ≤ n) (hscale : 2^(2^((8+3)*8+4)) ≤ L) (hno : ¬Two n) :
+    ∃ G ⊆ pairIndices L, L*(L-1)/2*64 ≤ G.card*64 + L^2 ∧
+      ∀ z ∈ G, 1 ≤ z.1+1 ∧ z.1+1 < z.2+1 ∧ z.2+1 ≤ L ∧ pairShift z < n ∧
+        ∃ p : ℕ, p.Prime ∧ Odd p ∧ p^2 ∣ n-pairShift z ∧ L^2*64*p^2 < n-pairShift z := by
+  obtain ⟨G,hG,hc,h⟩ := two_global_failure_cutoff (m:=8) (s:=8) (b:=6) ho hn
+    (by decide) (by decide) hscale (by decide) hno
+  clear hscale
+  refine ⟨G,hG,hc,?_⟩
+  intro z hz
+  obtain ⟨⟨p,hp,hodd,hd⟩,hf⟩ := h z hz
+  obtain ⟨h1,h2⟩ := mem_filter.mp (hG hz)
+  have h3 := mem_range.mp (mem_product.mp h1).2
+  have h4 := hf 1 (by simp)
+  exact ⟨by omega,by omega,h3,by omega,p,hp,hodd,hd,hf p hd⟩
+
+theorem check18 {n L : ℕ} (ho : Odd n) (hn : 2^L ≤ n) (hscale : 2^(2^((8+3)*8+4)) ≤ L) (hno : ¬One n) :
+    ∃ G ⊆ Icc 1 L, L*64 ≤ G.card*64 + L ∧
+      ∀ i ∈ G, 2^i < n ∧ ∀ d : ℕ, d^2 ∣ n-2^i → L*64*d^2 < n-2^i := by
+  obtain ⟨G,hG,hc,h⟩ := amplified_one_failure_cutoff (m:=8) (s:=8) (b:=6) ho hn
+    (by decide) (by decide) hscale (by decide) hno
+  clear hscale
+  refine ⟨G,hG,hc,?_⟩
+  intro i hi
+  have hf := (h i hi).2
+  have h1 := hf 1 (by simp)
+  exact ⟨by omega,hf⟩
+
+theorem check19 :
+    let S : Finset ℕ := {0,1,2}
+    let w : ℕ → ℤ := fun i => if i=1 then 2 else -1
+    let y : ℕ → ℤ := fun i => 64*i-4096*i^2
+    (64:ℤ)^2 ∣ (∑ i ∈ S, w i*y i) ∧ (∑ i ∈ S, w i*y i) ≠ 0 := by
+  intro S w y
+  apply weighted_lift (S:=S) (w:=w) (y:=y) (d:=2) (U:=64) (v:=-1) (u:=fun i => (i:ℤ)) (by decide) (by decide)
+    (dvd_refl _) ⟨0,-1,by decide⟩
+  · intro i hi
+    simp [S] at hi
+    rcases hi with rfl|rfl|rfl <;> dsimp [y] <;> decide
+  · intro i hi
+    simp [S] at hi
+    rcases hi with rfl|rfl|rfl <;> dsimp [y] <;> decide
+  · intro k hk
+    rcases (show k=0 ∨ k=1 by omega) with rfl|rfl <;> norm_num [S,w]
+  · norm_num [S,w]
+  norm_num [S,w]
+
+theorem check20 {S : Finset (ℕ × ℕ)} {n m : ℕ} {x : ℕ × ℕ → ℕ} (hm : Odd m)
+    (hn : 2^180+2^131 ≤ n)
+    (hf : ∀ z ∈ S, 42 ≤ z.1 ∧ z.1 ≤ 44 ∧ 118 ≤ z.2 ∧ z.2 ≤ 130 ∧
+      Odd (x z) ∧ x z%4 = 1 ∧ m*(x z)^2+dyadicSum z = n) : S.card ≤ 2 := by
+  apply pair_box_count (a:=40) (h:=36) (w:=2) (l:=90) (b:=130) (q:=1) (x:=x)
+    hm (by decide) (by decide) (by decide) (by decide) hn
+  intro z hz
+  obtain ⟨h1,h2,h3,h4⟩ := hf z hz
+  exact ⟨h1,h2,by omega,h3,h4⟩
+
+theorem check21 {S : Finset (ℕ × ℕ)} {n L : ℕ}
+    (ho : Odd n) (hn : 2^L ≤ n) (hscale : 2^(2^((10+3)*24+4)) ≤ L)
+    (hf : ∀ z ∈ S, z.1 ≤ z.2 ∧ z.2 ≤ L ∧
+      ∃ d : ℕ, d^2 ∣ n-dyadicSum z ∧ n-dyadicSum z ≤ L^2*2^(2^21)*d^2) :
+    S.card*2^(2^21) ≤ L^2 :=
+  amplified_pair_square_saving (m:=24) (s:=10) ho hn (by decide) (by decide)
+    hscale (by decide) hf
+
+theorem check22 {n L : ℕ} (ho : Odd n) (hn : 2^L ≤ n) (hscale : 2^(2^((9+3)*10+4)) ≤ L)
+    (hno : ¬Two n) :
+    ∃ G ⊆ pairIndices L, L*(L-1)/2*2^100 ≤ G.card*2^100 + L^2 ∧
+      ∀ z ∈ G, (∃ p : ℕ, p.Prime ∧ Odd p ∧ p^2 ∣ n-pairShift z) ∧
+        ∀ d : ℕ, d^2 ∣ n-pairShift z → L^2*2^100*d^2 < n-pairShift z :=
+  two_global_failure_cutoff (m:=10) (s:=9) ho hn (by decide) (by decide)
+    hscale (by decide) hno
+
+theorem check23 {S : Finset ℕ} {n L : ℕ} (ho : Odd n) (hn : 2^L ≤ n)
+    (hscale : 2^(2^((9+3)*10+4)) ≤ L) (hi : S ⊆ Icc 1 L)
+    (hf : ∀ i ∈ S, ∃ d : ℕ, d^2 ∣ n-2^i ∧ n-2^i ≤ L*2^100*d^2) :
+    S.card*2^100 ≤ L :=
+  amplified_single_square_saving (m:=10) (s:=9) ho hn (by decide) (by decide)
+    hscale (by decide) hi hf
+
+theorem check24 {S : Finset (ℕ × ℕ)} {n L : ℕ} (ho : Odd n)
+    (hf : ∀ z ∈ S, 1 ≤ z.1 ∧ z.1 ≤ z.2 ∧ z.2 ≤ L ∧
+      ∃ x : ℕ, x^2+dyadicSum z = n) :
+    S.card^5 ≤ 128^5*L^4 :=
+  fixed_kernel_pair_sublinear (m:=1) ho (fun z hz => by simpa only [one_mul] using hf z hz)
+
+end Checks.Windows
+
+namespace Checks.OrderFront
+open Finset Erdos11 Erdos11.OrderFront
+
+theorem periods :
+    lastJump 26 = 2 ∧ lastJump 34 = 17 ∧ lastJump 68 = 2 ∧
+    lastJump 646 = 17 ∧ early 646 17 = 2 := by
+  decide +kernel
+
+theorem unrestricted_grids (C : ℝ) (hC : 0 < C) :
+    ∃ N : ℕ, ∀ I : Finset ℕ, ∀ R : ℕ → Finset (ℕ × ℕ),
+      (∀ t ∈ I, N ≤ t ∧ (R t).card * (1 + 4 * Real.log t) ≤ C*t) →
+      ∃ x y : ℕ, ∀ t ∈ I, (x%t, y%t) ∉ R t := by
+  obtain ⟨N,hN⟩ := avoid_large_grids C hC
+  refine ⟨N,fun I R h => ?_⟩
+  obtain ⟨i,j,hs,_⟩ := hN I ∅ R (fun _ _ _ _ => False) h (by simp)
+  exact ⟨i,j,hs⟩
+
+theorem pair_escape (C : ℝ) (hC : 0 < C) :
+    ∃ N : ℕ, ∀ (P : Finset ℕ) (r : ℕ → ℕ),
+      (∀ p ∈ P, p.Prime ∧ Odd p) →
+      (∀ p ∈ P, p ≠ 1093 → p ≠ 3511 → 2^(p-1) ≡ 1 [MOD p^2] →
+        N ≤ orderOf (2 : ZMod (p^2))) →
+      (∀ p ∈ P, p ≠ 1093 → p ≠ 3511 → 2^(p-1) ≡ 1 [MOD p^2] →
+        ¬ r p ≡ 0 [MOD p^2] →
+        ∀ t : ℕ, t = orderOf (2 : ZMod (p^2)) →
+          ((range t ×ˢ range t).filter (fun z => 2^z.1+2^z.2 ≡ r p [MOD p^2])).card ≤ C) →
+      ∃ i j : ℕ, ∀ p ∈ P, ¬ (2^i + 2^j ≡ r p [MOD p^2]) := by
+  classical
+  obtain ⟨N,hN,hs⟩ := cover_repeated_order C hC
+  refine ⟨N,?_⟩
+  intro P r hP hsmall hf
+  by_contra! hn
+  have hc : SquareCover (fun ij : ℕ × ℕ => 2^ij.1+2^ij.2) P r := fun ij => hn ij.1 ij.2
+  have hlabel (p : ℕ) (h : p ∈ moreW P) :
+      p ∈ P ∧ p ≠ 1093 ∧ p ≠ 3511 ∧ 2^(p-1) ≡ 1 [MOD p^2] := by
+    obtain ⟨hne,hm⟩ := mem_erase.mp h
+    obtain ⟨hne',hm⟩ := mem_erase.mp hm
+    obtain ⟨hp,hw⟩ := mem_filter.mp hm
+    exact ⟨hp,hne',hne,hw.2.2⟩
+  rcases hs P r hP hc with ⟨p,ph,hl⟩|⟨t,ht,W,hW,hw,_,hm⟩
+  · obtain ⟨hp,ha,hb,hc'⟩ := hlabel _ ph
+    exact not_lt.mpr (hsmall p hp ha hb hc') hl
+  · have hrow := hm 1 (by decide) (by omega)
+    have hpos : 0 < W.card := by
+      by_contra! h
+      rw [show W.card = 0 by omega,Nat.cast_zero,Nat.cast_one,mul_zero,mul_one] at hrow
+      exact not_lt.mpr hC.le hrow
+    obtain ⟨p,hp⟩ := card_pos.mp hpos
+    obtain ⟨ph,ha,hb,hc'⟩ := hlabel _ (hW hp)
+    obtain ⟨he,hn',hh⟩ := hw p hp
+    exact not_lt.mpr (hf p ph ha hb hc' hn' t he.symm) hh
+
+end Checks.OrderFront

@@ -7,14 +7,17 @@ Is every sufficiently large odd integer the sum of a squarefree number and a pow
 | Checked result | Lean proof |
 | --- | --- |
 | Zero density of odd failures is equivalent to the absence of a finite cover. | [Patterns](../../lean/Patterns.lean#L706) |
-| A two-power cover requires at least 604 distinct Wieferich primes. | [Stepanov](../../lean/Stepanov.lean#L1312) |
+| A two-power cover requires at least 1,658 distinct Wieferich primes. | [Eight diagonals](../../lean/Diagonals.lean#L438) |
+| A progression of two-power failures starting at an odd number has step greater than $10^{16573}$. | [Progressions](../../lean/Diagonals.lean#L444) |
+| A cover needs a further small Wieferich order or an order shared by many primes. | [Repeated orders](../../lean/OrderFront.lean#L1796) |
+| Uniform bounds restrict very large square divisors in both families of shifts. | [Windows](../../lean/SquareWindows.lean#L1113) · [Power sums](../../lean/PowerSquares.lean#L1690) |
 | For odds from 3 to 16,777,217 the sharp uniform exponent bound is six, or seven with positive exponents. | [Sieve](../../lean/Certificates.lean#L1505) |
 | Every odd number from 7 to 33,554,433 admits two distinct positive exponents. | [Two powers](../../lean/Certificates.lean#L1553) |
 | An explicit odd integer has least successful exponent 1024. | [Certificates](../../lean/Certificates.lean#L353) |
 | Eventual one-power representation implies infinitely many non-Wieferich primes. | [Orders](../../lean/Orders.lean#L2155) |
 | A progression of failures restricts its step. | [Covers](../../lean/Covers.lean) |
 
-[Prime-square witnesses](../../lean/Witnesses.lean) · [Small orders](../../lean/SmallOrders.lean) · [Residue grids](../../lean/Grids.lean) · [Moments](../../lean/Moments.lean)
+[Prime-square witnesses](../../lean/Witnesses.lean) · [Small orders](../../lean/SmallOrders.lean) · [Residue grids](../../lean/Grids.lean) · [Stepanov bound](../../lean/Stepanov.lean#L1312) · [Moments](../../lean/Moments.lean)
 
 `HercherBound` is an explicit hypothesis. The eventual one-power and two-power statements still require a proof or counterexample.
 
