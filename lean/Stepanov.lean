@@ -489,8 +489,8 @@ private theorem act_inner_degree (r : ZMod p) (i n : ℕ) (f : (ZMod p)[X]) :
 private theorem jet_small {r : ZMod p} {L : (ZMod p)[X]}
     (hL : (C r - X) * derivative L = C r * (1 - X^(p-1)))
     {S : Finset (ZMod p)} {t : ℕ} {c : ZMod p}
-    (hs : ∀ x ∈ S, x ^ t = 1 ∧ (r-x)^t = 1 ∧ L.eval x = c)
-    (k i b a d : ℕ) (P : (ZMod p)[X]) :
+    (k i b a d : ℕ) (P : (ZMod p)[X])
+    (hs : ∀ x ∈ S, x ^ t = 1 ∧ (r-x)^t = 1 ∧ (L.eval x = c ∨ d = 0)) :
     ∃ F : (ZMod p)[X], F.natDegree ≤ P.natDegree + a + k ∧
       ∀ x ∈ S, (jet r k (P * (X^(i*t) * ((C r-X)^(b*t+a) * L^d)))).eval x = F.eval x := by
   induction k generalizing d P with
@@ -503,8 +503,9 @@ private theorem jet_small {r : ZMod p} {L : (ZMod p)[X]}
       omega
     intro x hx
     obtain ⟨hx',hy,hz⟩ := hs x hx
+    have he : L.eval x ^ d = c ^ d := hz.elim (fun e => by rw [e]) (fun e => by rw [e,pow_zero,pow_zero])
     simp only [jet, eval_mul, eval_C, eval_pow, eval_X, eval_sub, pow_add, pow_mul',
-      hx',hy,hz, one_pow]
+      hx',hy,he, one_pow]
     ring
   | succ k ih =>
     let Y := C r-X
@@ -516,9 +517,13 @@ private theorem jet_small {r : ZMod p} {L : (ZMod p)[X]}
       dsimp only [Q,R,U,Y]
       rw [act_mul, act_mul, act_mul, act_X, act_Y, act_pow, act_L hL, map_mul]
       ring
-    obtain ⟨F,hF,eF⟩ := ih d Q
-    obtain ⟨G,hG,eG⟩ := ih (d-1) (X*R)
-    obtain ⟨H,hH,eH⟩ := ih (d-1) R
+    have hs' : ∀ x ∈ S, x ^ t = 1 ∧ (r-x)^t = 1 ∧ (L.eval x = c ∨ d-1 = 0) := by
+      intro x hx
+      obtain ⟨h1,h2,h3⟩ := hs x hx
+      exact ⟨h1,h2,h3.imp_right (by omega)⟩
+    obtain ⟨F,hF,eF⟩ := ih d Q hs
+    obtain ⟨G,hG,eG⟩ := ih (d-1) (X*R) hs'
+    obtain ⟨H,hH,eH⟩ := ih (d-1) R hs'
     refine ⟨F + G - X * H, ?_, ?_⟩
     · have hq : Q.natDegree ≤ P.natDegree+1 := act_inner_degree r _ _ _
       have hr : R.natDegree ≤ P.natDegree := natDegree_C_mul_le ..
@@ -594,7 +599,7 @@ private theorem field_stepanov {t A B D H M : ℕ}
     (hm : M ≤ p) (hsize : M*A + M*(M-1)/2 < H*(B*A*D))
     {r c : ZMod p} (hr : r ≠ 0) {L : (ZMod p)[X]} (hl : L.natDegree ≤ p)
     (hL : (C r-X)*derivative L = C r*(1-X^(p-1))) (S : Finset (ZMod p))
-    (hs : ∀ x ∈ S, x ^ t = 1 ∧ (r-x)^t = 1 ∧ L.eval x = c) :
+    (hs : ∀ x ∈ S, x ^ t = 1 ∧ (r-x)^t = 1 ∧ (L.eval x = c ∨ D ≤ 1)) :
     S.card*M ≤ (H-1)*t + ((B-1)*t+(A-1)) + (D-1)*p := by
   classical
   let J := Fin B × Fin A
@@ -635,7 +640,11 @@ private theorem field_stepanov {t A B D H M : ℕ}
   · apply independent_cols hr hL n hinj _ htp
     simpa only [J,Fintype.card_prod,Fintype.card_fin] using ht
   · rintro ⟨i,⟨b,a⟩,d⟩ k
-    obtain ⟨v,hv,hve⟩ := jet_small hL hs k.val i.val b.val a.val d.val 1
+    have hs' : ∀ x ∈ S, x ^ t = 1 ∧ (r-x)^t = 1 ∧ (L.eval x = c ∨ d.val = 0) := by
+      intro x hx
+      obtain ⟨h1,h2,h3⟩ := hs x hx
+      exact ⟨h1,h2,h3.imp_right (by omega)⟩
+    obtain ⟨v,hv,hve⟩ := jet_small hL k.val i.val b.val a.val d.val 1 hs'
     refine ⟨v, ?_, ?_⟩
     · rw [natDegree_one] at hv
       omega
@@ -691,12 +700,40 @@ theorem shifted_stepanov_bound {t A B D H M : ℕ} (hp : p.Prime) (hd : t ∣ p-
     (c := L.eval (red p y))
   intro x hx
   obtain ⟨z,hz,rfl⟩ := mem_image.mp hx
-  refine ⟨?_,?_,he z (root_fixed hd (hs z hz).1) (root_fixed hd (hs z hz).2)
-    y (root_fixed hd (hs y hy).1) (root_fixed hd (hs y hy).2)⟩
+  refine ⟨?_,?_,Or.inl (he z (root_fixed hd (hs z hz).1) (root_fixed hd (hs z hz).2)
+    y (root_fixed hd (hs y hy).1) (root_fixed hd (hs y hy).2))⟩
   · rw [← map_pow,(hs z hz).1,map_one]
   rw [← map_sub,← map_pow,(hs z hz).2,map_one]
 
 #print axioms shifted_stepanov_bound
+
+theorem prime_stepanov {t h : ℕ} (hh : 0 < h)
+    (ht : h^3 ≤ t) (hu : h*t ≤ p) {r : ZMod p} (hr : r ≠ 0) (S : Finset (ZMod p))
+    (hs : ∀ x ∈ S, x ^ t = 1 ∧ (r-x)^t = 1) :
+    S.card*h ≤ 3*t := by
+  have hp := (Fact.out : p.Prime)
+  obtain ⟨L,hl,hL,_⟩ := lift_log (r.val : ZMod (p^2))
+  rw [map_natCast,ZMod.natCast_zmod_val] at hL
+  have ht' : t ≤ p := (Nat.le_mul_of_pos_left t hh).trans hu
+  have ha : h^2 ≤ t := (Nat.pow_le_pow_right hh (by decide : 2 ≤ 3)).trans ht
+  have hb : h*h^2*1 ≤ t := by simpa only [mul_one,← pow_succ'] using ht
+  have hn : h^2*h^2+h^2*(h^2-1)/2 < 2*h*(h*h^2*1) := by
+    have h1 := Nat.mul_le_mul_left (h^2) (Nat.sub_le (h^2) 1)
+    have h2 : 0 < h^2*h^2 := by positivity
+    rw [show 2*h*(h*h^2*1) = 2*(h^2*h^2) by ring]
+    omega
+  have hcount := field_stepanov ha hu hb ht' (ha.trans ht') hn hr hl hL S
+    (c:=0) fun x hx => ⟨(hs x hx).1,(hs x hx).2,Or.inr le_rfl⟩
+
+  apply Nat.le_of_mul_le_mul_right _ hh
+  rw [mul_assoc,← pow_two]
+  refine hcount.trans ?_
+  have e : (h-1)*t+t = h*t := by rw [← Nat.succ_mul,Nat.succ_eq_add_one,Nat.sub_add_cancel hh]
+  have e' : (2*h-1)*t+t = 2*h*t := by rw [← Nat.succ_mul,Nat.succ_eq_add_one,Nat.sub_add_cancel (by omega)]
+  rw [Nat.sub_self,zero_mul,add_zero,show 3*t*h = 2*h*t+h*t by ring]
+  omega
+
+#print axioms prime_stepanov
 
 private theorem power_budget {h m A : ℕ} (hh : 0 < h) (hm : m ≤ h) (hl : h ≤ 2*m)
     (ha : h^3 < m*A + m) :

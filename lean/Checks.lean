@@ -6,6 +6,7 @@ import Diagonals
 import Erdos11
 import Events
 import Grids
+import LiftSlope
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.ZMod.Basic
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Expand
@@ -17,6 +18,7 @@ import Orders
 import Pairs
 import Patterns
 import PowerSquares
+import PrimeIncidence
 import SmallOrders
 import SquareWindows
 import Stepanov
@@ -3980,3 +3982,628 @@ theorem pair_escape (C : ℝ) (hC : 0 < C) :
     exact not_lt.mpr (hf p ph ha hb hc' hn' t he.symm) hh
 
 end Checks.OrderFront
+
+namespace Checks.Incidences
+open Finset Erdos11 Erdos11.PrimePlane
+noncomputable section
+
+private def explicit : Config 2 (Fin 2 × Fin 2) (Fin 2 × Fin 2) where
+  x i := i.1.val
+  y i := i.2.val
+  a j := j.1.val
+  b j := j.2.val
+  hits i := univ.filter fun j ↦ (2:ℤ)^2 ∣ (i.2.val:ℤ) - ((j.1.val:ℤ) * i.1.val + j.2.val)
+  points := by
+    unfold Function.Injective
+    decide +kernel
+  lines := by
+    unfold Function.Injective
+    decide +kernel
+  incident _ _ h := (mem_filter.mp h).2
+
+theorem check1 : explicit.total = 7 ∧
+    ((univ : Finset ((Fin 2 × Fin 2) × (Fin 2 × Fin 2))).filter
+      (fun z ↦ 2 ∣ (z.1.2.val:ℤ) - ((z.2.1.val:ℤ) * z.1.1.val + z.2.2.val))).card = 8 := by
+  unfold Config.total Config.r explicit
+  decide +kernel
+
+theorem check2 : (explicit.total - 4 - 4)^3 ≤ 1000*(4*4)^2 ∧
+    explicit.total^3 ≤ 1000 * 4^2 * 4^2 := by
+  have h := explicit.general_bound
+  have h' := explicit.balanced_bound le_rfl (by simp)
+  simpa using And.intro h h'
+
+theorem check3 {I J : Type*} [Fintype I] [Fintype J] {p : ℕ} [Fact p.Prime]
+    (x y : I → ℤ) (a b : J → ℤ)
+    (hp : Function.Injective fun i ↦ ((x i : ZMod p), (y i : ZMod p)))
+    (hl : Function.Injective fun j ↦ ((a j : ZMod p), (b j : ZMod p))) :
+    ((∑ i, (univ.filter (fun j ↦ (p:ℤ)^2 ∣ y i - (a j*x i+b j))).card) -
+      Fintype.card I - Fintype.card J)^3 ≤ 1000*(Fintype.card I * Fintype.card J)^2 := by
+  let c : Config p I J := ⟨x, y, a, b,
+    fun i ↦ univ.filter (fun j ↦ (p:ℤ)^2 ∣ y i - (a j*x i+b j)), hp, hl,
+    fun _ _ h ↦ (mem_filter.mp h).2⟩
+  exact c.general_bound
+
+theorem check4 : (pairHits 2 3 3) = {(0,1),(1,0)} ∧
+    (pairHits 4 3 3).card = 4 ∧
+    (pairHits 6 3 3).card = 6 ∧
+    (pairHits 2 3 0).card = 0 ∧ (pairHits 6 3 0).card = 6 := by
+  unfold pairHits
+  decide +kernel
+
+private theorem ord3 : orderOf (2 : ZMod 3) = 2 := by
+  apply orderOf_eq_of_pow_and_pow_div_prime
+  · decide +kernel
+  intro q hq hd
+  have h := (Nat.prime_dvd_prime_iff_eq hq Nat.prime_two).mp hd
+  subst q
+  decide +kernel
+
+theorem check5 : (pairHits 2 3 3).card ≤ 2 ∧
+    (pairHits 2 3 3).card ^ 3 ≤ 64000 * 2 ^ 2 := by
+  have ht := ord3.ge
+  have h : IsUnit (2:ZMod (3^2)) := by
+    simpa only [Nat.cast_ofNat] using (ZMod.isUnit_iff_coprime 2 (3^2)).mpr (by decide)
+  have hn : ¬IsUnit (↑(3:ℕ):ZMod (3^2)) := by
+    rw [ZMod.isUnit_iff_coprime]
+    decide
+  exact ⟨pairHits_nonunit_le_two ht h hn (by decide +kernel),
+    pairHits_cube_order Nat.prime_three ht (by decide)⟩
+
+theorem check6 (r : ℕ) : (pairHits 0 2 r).card^3 ≤ 16000 * 0^2 :=
+  pairHits_cube_half_order Nat.prime_two (by simp) r
+
+theorem check7 (r : ℕ) : (pairHits 1 3 r).card^3 ≤ 16000 * 1^2 :=
+  pairHits_cube_half_order Nat.prime_three (by rw [ord3]) r
+
+private theorem w : Wieferich 1093 := by unfold Wieferich; decide +kernel
+
+theorem check8 : (pairHits 364 1093 0).card = 364 ∧
+    (pairHits 728 1093 0).card = 1456 := by
+  unfold pairHits
+  have h (n : ℕ) (hn : 364 ∣ n) := pair_zero_card w.1 w.2.1
+    (show squareOrder 1093 ∣ n by rwa [known_square_orders.1])
+  have h₁ := h 364 dvd_rfl
+  have h₂ := h 728 (by decide)
+  rw [known_square_orders.1, ite_eq_left (by decide : 2 ∣ 364)] at h₁ h₂
+  omega
+
+theorem check9 : (pairHits 364 1093 2).card^3 ≤ 1000 * 364^2 ∧
+    (pairHits 728 1093 2).card^3 * 364^4 ≤ 1000 * 728^6 := by
+  have h₁ := wieferich_pairHits_cube w (r := 2) (by decide)
+  have h₂ := wieferich_pairHits_periodic_cube w (r := 2) (L := 728)
+    (by rw [known_square_orders.1]; decide) (by decide)
+  rw [known_square_orders.1] at h₁ h₂
+  exact ⟨h₁,h₂⟩
+
+theorem check10 {p r L : ℕ} (hw : Wieferich p) (hd : squareOrder p ∣ L)
+    (hr : ¬ r ≡ 0 [MOD p^2]) :
+    (pairHits L p r).card^3 * (squareOrder p)^4 ≤ 1000*L^6 ∧
+    (pairHits L p r).card * (49*squareOrder p) ≤ 20*L^2 := by
+  have ht : 7^3 ≤ squareOrder p := (by decide : 7^3 ≤ 364).trans (wieferich_order_lower hw)
+  exact ⟨wieferich_pairHits_periodic_cube hw hd hr, pairHits_stepanov hw hr hd (by decide) ht⟩
+
+theorem check11 {p r L : ℕ} (hw : Wieferich p) (hd : squareOrder p ∣ L)
+    (hr : ¬ r ≡ 0 [MOD p^2]) :
+    (pairHits L p r).card^3 * (squareOrder p)^4 ≤ 35*L^6 := by
+  obtain ⟨h,h₁,h₂⟩ := incidence_scale (squareOrder p) 27
+  have ha : h^3 ≤ squareOrder p := by omega
+  have hb : squareOrder p < (h+1)^3 := by omega
+  have hs : 7 ≤ h := by
+    by_contra! q
+    have hq := Nat.pow_le_pow_left (show h+1 ≤ 7 by omega) 3
+    have := wieferich_order_lower hw
+    omega
+  have hscale : 49*((3*h-1)*(h+1)) ≤ 160*h^2 := by
+    obtain ⟨k,hk⟩ := Nat.exists_eq_add_of_le hs
+    rw [hk, show 3*(7+k)-1 = 20+3*k by omega]
+    nlinarith
+  have hk : (3*h-1)^3 * squareOrder p ≤ 35*h^6 := by
+    apply Nat.le_of_mul_le_mul_left _ (show 0 < 49^3 by decide)
+    calc
+      _ ≤ 49^3*((3*h-1)^3*(h+1)^3) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hb.le)
+      _ = (49*((3*h-1)*(h+1)))^3 := by ring
+      _ ≤ (160*h^2)^3 := Nat.pow_le_pow_left hscale _
+      _ = 160^3*h^6 := by ring
+      _ ≤ (49^3*35)*h^6 := Nat.mul_le_mul_right _ (by decide)
+      _ = _ := by ring
+  have hstep := pairHits_stepanov hw hr hd (show 0 < h by omega) ha
+  apply Nat.le_of_mul_le_mul_right _ (pow_pos (show 0 < h by omega) 6)
+  calc
+    _ = ((pairHits L p r).card * (h^2*squareOrder p))^3 * squareOrder p := by ring
+    _ ≤ ((3*h-1)*L^2)^3 * squareOrder p :=
+      Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hstep _)
+    _ = ((3*h-1)^3 * squareOrder p) * L^6 := by ring
+    _ ≤ (35*h^6) * L^6 := Nat.mul_le_mul_right _ hk
+    _ = _ := by ring
+
+theorem check12 : orderOf (2:ZMod 2) = 0 := by
+  apply orderOf_eq_zero_iff'.mpr
+  intro n hn h
+  have h₂ : (2:ZMod 2) = 0 := by decide +kernel
+  rw [h₂, zero_pow hn.ne'] at h
+  exact zero_ne_one h
+
+theorem check13 : (pairHits 1 1093 2).card^3 * (squareOrder 1093)^4 > 1000*1^6 := by
+  rw [known_square_orders.1]
+  unfold pairHits
+  decide +kernel
+
+theorem check14 {p : ℕ} (hp : p.Prime) (ho : Odd p) (he : 2 ∣ squareOrder p)
+    (ht : 1000 < squareOrder p) :
+    1000*(squareOrder p)^2 < (pairHits (squareOrder p) p 0).card^3 := by
+  have h := pair_zero_card hp ho (dvd_refl (squareOrder p))
+  rw [ite_eq_left he,pow_two (squareOrder p)] at h
+  have heq := Nat.eq_of_mul_eq_mul_right (squareOrder_pos hp ho) h
+  unfold pairHits
+  rw [heq, pow_succ (squareOrder p) 2, mul_comm ((squareOrder p)^2)]
+  exact Nat.mul_lt_mul_of_pos_right ht (pow_pos (squareOrder_pos hp ho) 2)
+
+theorem check15 : (gridIncidences (gridPowers 3 2) (gridPowers 3 2) 0).card = 0 ∧
+    (gridIncidences (gridPowers 3 2) (gridPowers 3 2) 3).card = 4 := by
+  unfold gridIncidences gridPowers
+  decide +kernel
+
+theorem check17 {p L r : ℕ} (hp : p.Prime) (ho : Odd p) (hr : r ≡ 0 [MOD p^2])
+    (hs : 2*L ≤ squareOrder p) : pairHits L p r = ∅ := by
+  refine eq_empty_iff_forall_notMem.mpr ?_
+  rintro ⟨i,j⟩ h
+  obtain ⟨hm,hh⟩ := mem_filter.mp h
+  simp only [mem_product,mem_range] at hm
+  obtain ⟨k,hk,he⟩ := (pair_zero_iff_half_period hp ho).mp (hh.trans hr)
+  change i % (2*k) = (j+k) % (2*k) at he
+  rw [Nat.mod_eq_of_lt (by omega : i < 2*k), Nat.mod_eq_of_lt (by omega : j+k < 2*k)] at he
+  omega
+
+theorem check18 {p L : ℕ} (hp : p.Prime) (ho : Odd p) (hw : ¬Wieferich p)
+    (ht : L ≤ orderOf (2:ZMod p)) (r : ℕ) :
+    (pairHits L p r).card ^ 3 ≤ 64000 * L^2 := by
+  by_cases hr : r ≡ 0 [MOD p^2]
+  · have hs : 2*L ≤ squareOrder p :=
+      (Nat.mul_le_mul hp.two_le ht).trans
+        (Nat.le_of_dvd (squareOrder_pos hp ho) (ordinary_order_dvd hp ho hw))
+    rw [check17 hp ho hr hs]
+    simp
+  exact pairHits_cube_order hp ht hr
+
+end
+end Checks.Incidences
+
+namespace Checks.ShiftGrid
+open Finset Erdos11
+
+theorem prime_order_50021 : orderOf (2:ZMod 50021) = 50020 := by
+  have h₁ : 2^50020 ≡ 1 [MOD 50021] := by decide +kernel
+  have h₂ : ∀ q ∈ (50020:ℕ).primeFactors, ¬2^(50020/q) ≡ 1 [MOD 50021] := by decide +kernel
+  apply orderOf_eq_of_pow_and_pow_div_prime
+  · rwa [← ZMod.natCast_eq_natCast_iff,Nat.cast_pow,Nat.cast_ofNat,Nat.cast_one] at h₁
+  · intro q hq hd
+    have h := h₂ q (Nat.mem_primeFactors.mpr ⟨hq,hd,by decide⟩)
+    rwa [← ZMod.natCast_eq_natCast_iff,Nat.cast_pow,Nat.cast_ofNat,Nat.cast_one] at h
+
+theorem shifted_zero_counterexample :
+    Nat.Prime 50021 ∧ Odd (50021:ℕ) ∧ ¬Wieferich 50021 ∧
+    2*16001 ≤ orderOf (2:ZMod 50021) ∧
+    ∃ (a : ℕ) (S : Finset (ℕ × ℕ)), S ⊆ Ico a (a+16001) ×ˢ Ico 0 16001 ∧
+      (∀ z ∈ S, 2^z.1+2^z.2 ≡ 0 [MOD 50021^2]) ∧ 16000*16001^2 < S.card^3 := by
+  have hp : Nat.Prime 50021 := by norm_num
+  have ho : Odd (50021:ℕ) := by decide
+  have hw : ¬Wieferich 50021 := fun h ↦
+    (by decide +kernel : ¬2^(50021-1) ≡ 1 [MOD 50021^2]) h.2.2
+  have hd := ordinary_order_dvd hp ho hw
+  rw [prime_order_50021] at hd
+  refine ⟨hp,ho,hw,by rw [prime_order_50021]; decide,?_⟩
+  exact shifted_zero_diagonal hp ho (dvd_trans (by decide : 2 ∣ 50021*50020) hd) (by decide)
+
+theorem nonunit_attained :
+    ∃ S : Finset (ℕ × ℕ), S ⊆ Ico 0 2 ×ˢ Ico 2 4 ∧
+      (∀ z ∈ S, 2^z.1+2^z.2 ≡ 5 [MOD 5^2]) ∧ S.card = 1 := by
+  exact ⟨{(0,2)}, by decide +kernel⟩
+
+theorem ordinary_zero_long :
+    (pairHits 7 3 0).card = 8 := by
+  unfold pairHits
+  decide +kernel
+
+theorem tiled_overlap :
+    (pairHits 7 5 3).card = 3 := by
+  unfold pairHits
+  decide +kernel
+
+end Checks.ShiftGrid
+
+namespace Checks.Projections
+open Erdos11 Finset
+
+private theorem order_witness {p d : ℕ} (h : 2 ^ d ≡ 1 [MOD p])
+    (hd : 0 < d) (hh : ∀ q ∈ d.primeFactors, ¬2 ^ (d / q) ≡ 1 [MOD p]) :
+    orderOf (2 : ZMod p) = d := by
+  apply orderOf_eq_of_pow_and_pow_div_prime
+  · rwa [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one] at h
+  · intro q hq hdiv
+    have hn := hh q (Nat.mem_primeFactors.mpr ⟨hq, hdiv, hd.ne'⟩)
+    rwa [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one] at hn
+
+private theorem d5 : orderOf (2 : ZMod 5) = 4 :=
+  order_witness (by decide +kernel) (by decide) (by decide +kernel)
+
+private theorem d281 : orderOf (2 : ZMod 281) = 70 :=
+  order_witness (by decide +kernel) (by decide) (by decide +kernel)
+
+theorem unit_wraparound :
+    let S : Finset (ℕ × ℕ) := {(19,20),(20,19)}
+    S.card = 2 ∧ S.card ^ 3 ≤ 16000 * 2 ^ 2 := by
+  intro S
+  refine ⟨by decide +kernel, ?_⟩
+  exact pairHits_cube_shifted (p:=5) (a:=19) (b:=19) (r:=39)
+    (by norm_num) (by decide) (by decide) (by rw [d5])
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem nonunit_wraparound :
+    let S : Finset (ℕ × ℕ) := {(19,21)}
+    S.card = 1 ∧ S.card ≤ 1 ∧ S.card ^ 3 ≤ 16000 * 2 ^ 2 := by
+  intro S
+  have hp : Nat.Prime 5 := by norm_num
+  have hd : 2 * 2 ≤ orderOf (2:ZMod 5) := by rw [d5]
+  have hs : S ⊆ Ico 19 (19+2) ×ˢ Ico 21 (21+2) := by decide +kernel
+  have hh : ∀ z ∈ S, 2^z.1+2^z.2 ≡ 40 [MOD 5^2] := by decide +kernel
+  have hu : ¬ IsUnit ((40:ℕ) : ZMod (5^2)) := by
+    rw [ZMod.isUnit_iff_coprime]
+    decide
+  have hn : ((40 : ℕ) : ZMod (5^2)) ≠ 0 := by
+    rw [ne_eq, ZMod.natCast_eq_zero_iff]
+    decide
+  exact ⟨by decide +kernel, shifted_nonunit_le_one hp hd hu hn hs hh,
+    pairHits_cube_shifted hp (by decide) (by decide) hd (by decide) hs hh⟩
+
+theorem nonunit_one_wider :
+    let S : Finset (ℕ × ℕ) := {(0,2),(2,0)}
+    2 * (3-1) = orderOf (2 : ZMod 5) ∧ S ⊆ Ico 0 3 ×ˢ Ico 0 3 ∧
+    (∀ z ∈ S, 2^z.1+2^z.2 ≡ 5 [MOD 5^2]) ∧ 1 < S.card := by
+  rw [d5]
+  decide +kernel
+
+theorem zero_at_positive_representative :
+    let S : Finset (ℕ × ℕ) := {(10,0),(11,1)}
+    2 * 2 = orderOf (2 : ZMod 5) ∧ S ⊆ Ico 10 12 ×ˢ Ico 0 2 ∧
+    (∀ z ∈ S, 2^z.1+2^z.2 ≡ 25 [MOD 5^2]) ∧ 1 < S.card ∧
+    (pairHits 10 5 25).card = 0 ∧ (pairHits 11 5 25).card = 2 ∧
+    (pairHits 11 5 25).card * 2^2 ≤ 11^2 := by
+  intro S
+  have hp : Nat.Prime 5 := by norm_num
+  have hw : ¬ Wieferich 5 := fun hv => (by decide +kernel : ¬ 2^(5-1) ≡ 1 [MOD 5^2]) hv.2.2
+  refine ⟨by rw [d5], by decide +kernel, by decide +kernel, by decide +kernel,
+    ?_, ?_, pairHits_zero_ordinary hp (by decide) hw (by rw [d5]) (by decide) _⟩
+  all_goals unfold pairHits; decide +kernel
+
+theorem empty_tiles :
+    (pairHits 0 5 1).card^3 * 2^4 ≤ 16000*(0*2)^6 :=
+  pairHits_cube_tiles (by norm_num) (by decide) (by decide) (by decide)
+    (by rw [d5]) (by decide)
+
+theorem floor_overlap :
+    (0,4) ∈ pairHits 11 17 17 ∧
+    (pairHits 11 17 17).card^3 * 4^4 ≤ 16000 * (2*4)^6 ∧
+    (pairHits 11 17 17).card^3 * 4^4 ≤ 16000 * 11^6 := by
+  have hp : Nat.Prime 17 := by norm_num
+  have hd : 2 * 4 ≤ orderOf (2 : ZMod 17) := by
+    have e : orderOf (2 : ZMod 17) = 8 :=
+      order_witness (by decide +kernel) (by decide) (by decide +kernel)
+    rw [e]
+  exact ⟨mem_filter.mpr ⟨by decide +kernel, by decide +kernel⟩,
+    pairHits_cube_augmented hp (by decide) (by decide) (by decide) hd (by decide),
+    pairHits_cube_periodic_long hp (by decide) (by decide) (by decide) hd (by decide)⟩
+
+theorem distinct_residues :
+    (pairHits 9 3 2).card = 8 ∧ (pairHitResidues 9 3 2).card = 1 ∧
+    (pairHitResidues 9 3 2).card * 1 ≤ 3 * orderOf (2 : ZMod 3) ∧
+    3 * orderOf (2 : ZMod 3) < (pairHits 9 3 2).card * 1 := by
+  have e : orderOf (2 : ZMod 3) = 2 :=
+    order_witness (by decide +kernel) (by decide) (by decide +kernel)
+  have hh : (pairHits 9 3 2).card = 8 := by unfold pairHits; decide +kernel
+  refine ⟨hh, ?_, pairHitResidues_stepanov (by norm_num) (by decide) (by decide)
+    (by rw [e]; decide) (by rw [e]; decide) _, by rw [e, hh]; decide⟩
+  unfold pairHitResidues pairHits
+  decide +kernel
+
+theorem field_nondivisor :
+    let S : Finset (ZMod 281) := {60,228}
+    ¬ 64 ∣ 281 - 1 ∧ S.card = 2 ∧ S.card * 4 ≤ 3 * 64 := by
+  intro S
+  let : Fact (Nat.Prime 281) := ⟨by norm_num⟩
+  refine ⟨by decide, by decide +kernel, ?_⟩
+  exact prime_stepanov (r:=7) (by decide) (by decide) (by decide)
+    (by decide +kernel) S (by decide +kernel)
+
+theorem field_endpoint :
+    ({1} : Finset (ZMod 3)).card * 1 ≤ 3 * 3 := by
+  let : Fact (Nat.Prime 3) := ⟨by norm_num⟩
+  exact prime_stepanov (r:=2) (by decide) (by decide) (by decide)
+    (by decide +kernel) _ (by decide +kernel)
+
+theorem field_overflow :
+    ∃ S : Finset (ZMod 67), 4^3 ≤ (66 : ℕ) ∧
+      (∀ x ∈ S, x^66 = 1 ∧ (1-x)^66 = 1) ∧ 3 * 66 < S.card * 4 := by
+  let : Fact (Nat.Prime 67) := ⟨by norm_num⟩
+  let S := ((univ : Finset (ZMod 67)).erase 0).erase 1
+  refine ⟨S, by decide, ?_, ?_⟩
+  · intro x hx
+    obtain ⟨hx1,hx0⟩ := mem_erase.mp hx
+    exact ⟨ZMod.pow_card_sub_one_eq_one (mem_erase.mp hx0).1,
+      ZMod.pow_card_sub_one_eq_one (sub_ne_zero.mpr hx1.symm)⟩
+  unfold S
+  rw [card_erase_of_mem (mem_erase.mpr ⟨one_ne_zero, mem_univ _⟩),
+    card_erase_of_mem (mem_univ _), card_univ, ZMod.card]
+  decide
+
+theorem field_cube_needed :
+    let S : Finset (ZMod 5) := {1}
+    4 * 1 ≤ (5:ℕ) ∧ (∀ x ∈ S, x^1 = 1 ∧ (2-x)^1 = 1) ∧ 3 * 1 < S.card * 4 := by
+  decide +kernel
+
+theorem long_unit_residues (L : ℕ) : (pairHitResidues L 281 2).card * 4 ≤ 210 := by
+  have h := pairHitResidues_stepanov (p:=281) (r:=2) (h:=4)
+    (by norm_num) (by decide) (by decide) (by rw [d281]; decide) (by rw [d281]; decide) L
+  rwa [d281] at h
+
+private def pos (i : ℕ) : ℕ :=
+  i + 35 + 70 * (((342 - 2^(70-i) % 281) * 76) % 281)
+
+private theorem nonunit_witness :
+    ∀ i ∈ range 70, pos i < 20000 ∧ 2^i + 2^(pos i) ≡ 281 [MOD 281^2] := by
+  decide +kernel
+
+private theorem all_residues {p r L d : ℕ} (g : ℕ → ℕ)
+    (hp : p.Prime) (ho : Odd p) (hd : orderOf (2 : ZMod p) = d) (hL : d ≤ L)
+    (hh : ∀ i ∈ range d, g i < L ∧ 2^i + 2^(g i) ≡ r [MOD p^2]) :
+    (pairHitResidues L p r).card = d := by
+  apply le_antisymm ((pairHitResidues_le_order hp ho _ _).trans hd.le)
+  rw [← card_range d]
+  refine card_le_card_of_injOn (fun i => (2 : ZMod p)^i) ?_ ?_
+  · intro i hi
+    obtain ⟨hj,he⟩ := hh i hi
+    refine mem_image.mpr ⟨(i,g i), mem_filter.mpr ⟨mem_product.mpr ⟨?_,
+      mem_range.mpr hj⟩, he⟩, rfl⟩
+    exact mem_range.mpr ((mem_range.mp hi).trans_le hL)
+  · intro i hi j hj he
+    exact pow_injOn_Iio_orderOf ((mem_range.mp hi).trans_le hd.ge)
+      ((mem_range.mp hj).trans_le hd.ge) he
+
+theorem field_zero_fails :
+    ∃ S : Finset (ZMod 281), 4^3 ≤ (70:ℕ) ∧ 4 * 70 ≤ (281:ℕ) ∧
+      (∀ x ∈ S, x^70 = 1 ∧ (0-x)^70 = 1) ∧ 3 * 70 < S.card * 4 := by
+  let S := (range 70).image fun i => (2 : ZMod 281)^i
+  have hcard : S.card = 70 := by
+    refine (card_image_of_injOn ?_).trans (card_range _)
+    exact fun i hi j hj he => pow_injOn_Iio_orderOf ((mem_range.mp hi).trans_le d281.ge)
+      ((mem_range.mp hj).trans_le d281.ge) he
+  refine ⟨S, by decide, by decide, ?_, by rw [hcard]; decide⟩
+  intro x hx
+  obtain ⟨i,_,rfl⟩ := mem_image.mp hx
+  have he : ((2 : ZMod 281)^i)^70 = 1 := by
+    rw [← pow_mul, pow_mul', ← d281, pow_orderOf_eq_one, one_pow]
+  refine ⟨he, ?_⟩
+  rw [zero_sub, (show Even 70 by decide).neg_pow, he]
+
+theorem prime_multiple_counterexample :
+    (¬ 281 ≡ 0 [MOD 281^2]) ∧ 4^3 ≤ orderOf (2 : ZMod 281) ∧
+    4 * orderOf (2 : ZMod 281) ≤ 281 ∧
+    (pairHitResidues 20000 281 281).card = 70 ∧
+    3 * orderOf (2 : ZMod 281) < (pairHitResidues 20000 281 281).card * 4 := by
+  have h : (pairHitResidues 20000 281 281).card = 70 := by
+    exact all_residues pos (by norm_num) (by decide) d281 (by decide) nonunit_witness
+  rw [d281, h]
+  decide
+
+theorem characteristic_two :
+    ((∅ : Finset (ZMod 2)).card * 1 ≤ 3 * 2) ∧
+    ∀ h : ℕ, 0 < h → ¬ h^3 ≤ orderOf (2 : ZMod 2) := by
+  let : Fact (Nat.Prime 2) := ⟨by norm_num⟩
+  constructor
+  · exact prime_stepanov (r:=1) (by decide) (by decide) (by decide)
+      (by decide +kernel) _ (by simp)
+  intro h hh
+  rw [show (2 : ZMod 2) = 0 by decide +kernel, orderOf_zero]
+  exact not_le_of_gt (Nat.pow_pos hh)
+
+theorem distinct_lift_values :
+    let S : Finset (ZMod 257) := {2,16,242,256}
+    let g : ZMod (257^2) → ZMod (257^2) := fun x => 1 - x^257 - (1-x)^257
+    g 2 ≠ g 16 ∧ S.card = 4 ∧ S.card * 4 ≤ 3 * 64 := by
+  intro S g
+  let : Fact (Nat.Prime 257) := ⟨by norm_num⟩
+  refine ⟨by decide +kernel, by decide +kernel, ?_⟩
+  exact prime_stepanov (r:=1) (by decide) (by decide) (by decide)
+    (by decide +kernel) S (by decide +kernel)
+
+theorem full_order_specializations (r : ℕ) :
+    (pairHits 4 5 r).card * 4^2 ≤
+      (gridIncidences (gridPowers 5 (2*4)) (gridPowers 5 4) ((2 : ZMod (5^2))^4*r)).card ∧
+    (pairHits 4 5 5).card = 2 ∧ (pairHits 4 5 5).card ≤ 2 := by
+  let : Fact (Nat.Prime 5) := ⟨by norm_num⟩
+  refine ⟨pairHits_le_gridIncidences d5.ge r, by unfold pairHits; decide +kernel, ?_⟩
+  refine pairHits_nonunit_le_two d5.ge ?_ ?_ ?_
+  · exact (ZMod.isUnit_iff_coprime 2 (5^2)).mpr (by decide)
+  · rw [ZMod.isUnit_iff_coprime]
+    decide
+  · rw [ne_eq, ZMod.natCast_eq_zero_iff]
+    decide
+
+theorem half_order_odd :
+    let S : Finset (ℕ × ℕ) := {(13,14)}
+    2 * 1 < orderOf (2 : ZMod 7) ∧ S.card^3 ≤ 16000 * 1^2 := by
+  intro S
+  have e : orderOf (2 : ZMod 7) = 3 :=
+    order_witness (by decide +kernel) (by decide) (by decide +kernel)
+  refine ⟨by rw [e]; decide, ?_⟩
+  exact pairHits_cube_shifted (a:=13) (b:=14) (p:=7) (r:=27)
+    (by norm_num) (by decide) (by decide) (by rw [e]; decide)
+    (by decide) (by decide +kernel) (by decide +kernel)
+
+end Checks.Projections
+
+namespace Checks.Lifts
+open Erdos11 Finset
+
+private theorem slope_three : orderOf (2 : ZMod 3) = 2 :=
+  orderOf_eq_prime (by decide +kernel) (by decide +kernel)
+
+private theorem slope_ordinary_three : ¬ Wieferich 3 := by
+  unfold Wieferich
+  decide +kernel
+
+private theorem slope_empty (p r : ℕ) : pairHitResidues 0 p r = ∅ := by
+  simp [pairHitResidues, pairHits]
+
+private theorem slope_singleton : #(pairHits 1 3 2) = 1 ∧ #(pairHitResidues 1 3 2) = 1 := by
+  unfold pairHitResidues pairHits
+  decide +kernel
+
+private theorem slope_first_collision : #(pairHits 3 3 5) = 2 ∧ #(pairHitResidues 3 3 5) = 1 := by
+  unfold pairHitResidues pairHits
+  decide +kernel
+
+private theorem slope_weighted_equality : #(pairHits 3 3 5) ≤ 2 := by
+  have h := pairHits_lift_slope (p := 3) (r := 5) (by decide) (by decide)
+    slope_ordinary_three (by decide) 3 1
+  have hm : #(pairHitResidues 3 3 5) = 1 := by
+    unfold pairHitResidues pairHits
+    decide +kernel
+  dsimp only at h
+  rw [slope_three, hm] at h
+  exact h
+
+private theorem slope_sqrt_at_three : #(pairHits 3 3 5) + 2 ≤ 6 := by
+  have h := pairHits_lift_short_sqrt (p := 3) (r := 5) (L := 3) (Q := 1)
+    (by decide) (by decide) slope_ordinary_three (by decide)
+    (by rw [slope_three]) (by decide)
+  dsimp only at h
+  rw [slope_three] at h
+  refine h.trans ?_
+  nlinarith [Nat.sqrt_le ((8 * 2 + 4) * 1 ^ 2)]
+
+private theorem slope_large_box_correction_needed : #(pairHits 7 3 2) = 6 ∧ #(pairHitResidues 7 3 2) = 1 ∧
+    (6 - 1) * ((6 - 1) + 4 * 3) > 8 * 1 * (3 : ℕ) ^ 2 := by
+  unfold pairHitResidues pairHits
+  decide +kernel
+
+private theorem slope_full_order_exception : #(pairHits 8 5 18) = 4 ∧ #(pairHitResidues 8 5 18) = 3 ∧
+    2 * #(pairHitResidues 8 5 18) > 4 + 1 := by
+  unfold pairHitResidues pairHits
+  decide +kernel
+
+private theorem slope_field_bound_full : #(pairHitResidues 8 5 18) ≤ 3 := by
+  have h := pairHitResidues_add_two_le (p := 5) (r := 18) (by decide) (by decide) (by decide) 8
+  omega
+
+private theorem slope_field_bound_proper (L : ℕ) : #(pairHitResidues L 7 6) ≤ 2 := by
+  have hd : orderOf (2 : ZMod 7) = 3 :=
+    orderOf_eq_prime (by decide +kernel) (by decide +kernel)
+  have h := pairHitResidues_le_half (p := 7) (r := 6) (by decide) (by decide)
+    (by decide) (by rw [hd]; decide) L
+  rw [hd] at h
+  omega
+
+private theorem slope_mem {L p r i j : ℕ} (hi : i < L) (hj : j < L)
+    (h : 2 ^ i + 2 ^ j ≡ r [MOD p ^ 2]) : (i,j) ∈ pairHits L p r :=
+  mem_filter.mpr ⟨mem_product.mpr ⟨mem_range.mpr hi, mem_range.mpr hj⟩, h⟩
+
+private theorem slope_wieferich_failure (L : ℕ) (hl : 364 < L) :
+    (364, 0) ∈ pairHits L 1093 2 ∧ (0, 0) ∈ pairHits L 1093 2 ∧
+    (2 : ZMod 1093) ^ 364 = 2 ^ 0 ∧
+    let d := orderOf (2 : ZMod 1093)
+    (2 : ZMod 1093) ^ 364 * (((364 / d : ℕ) : ZMod 1093) - (0 / d : ℕ)) +
+      (2 - (2 : ZMod 1093) ^ 364) * (((0 / d : ℕ) : ZMod 1093) - (0 / d : ℕ)) ≠ 0 := by
+  have hw : Wieferich 1093 := ⟨by norm_num, by decide, by decide +kernel⟩
+  have hd := (wieferich_prime_order_eq hw).trans known_square_orders.1
+  have h : (2 : ZMod 1093) ^ 364 = 1 := orderOf_dvd_iff_pow_eq_one.mp (by rw [hd])
+  refine ⟨?_, ?_, by rw [h, pow_zero], ?_⟩
+  · exact slope_mem hl (by omega) (by decide +kernel)
+  · exact slope_mem (by omega) (by omega) (by decide +kernel)
+  · dsimp only
+    rw [hd, h]
+    decide +kernel
+
+private theorem slope_nonunit_collision : #(pairHits 6 3 3) = 6 ∧ #(pairHitResidues 6 3 3) = 2 ∧
+    (1 : ZMod 3) * 1 + (0 - 1) * 1 = 0 ∧
+    (2 : ZMod 3) * 1 + (0 - 2) * 1 = 0 := by
+  unfold pairHitResidues pairHits
+  decide +kernel
+
+private theorem slope_zero_optimizer (N B M : ℕ)
+    (h : ∀ H : ℕ, H * N ≤ H * B + 0 * (M + 2 * H * (H - 1))) : N ≤ B := by
+  have ht := lift_slope_optimize (Q := 0) h
+  simp only [zero_pow (by decide : 2 ≠ 0), mul_zero, add_zero, Nat.le_zero,
+    mul_eq_zero, or_self, Nat.sub_eq_zero_iff_le] at ht
+  exact ht
+
+private theorem slope_optimizer_tight : (4 : ℕ) * (4 + 4) = 8 * 4 * 1 ^ 2 ∧
+    ∀ H : ℕ, H * 4 ≤ 1 * (4 + 2 * H * (H - 1)) := by
+  refine ⟨by decide, ?_⟩
+  rintro (_ | _ | _ | k)
+  · decide
+  · decide
+  · decide
+  · rw [Nat.succ_sub_one]
+    nlinarith
+
+theorem testEmpty {p r : ℕ} (hp : p.Prime) (ho : Odd p) (hw : ¬ Wieferich p)
+    (hr : ¬ p ∣ r) : #(pairHits 0 p r) = 0 := by
+  have hm : #(pairHitResidues 0 p r) ≤ 0 := by
+    simp [pairHitResidues, pairHits]
+  have h := pairHits_lift_sqrt hp ho hw hr hm
+    (Q := 0) (by simp)
+  simpa using h
+
+theorem testNoLift {p r L : ℕ} (hp : p.Prime) (ho : Odd p) (hw : ¬ Wieferich p)
+    (hr : ¬ p ∣ r) (hL : L ≤ orderOf (2 : ZMod p)) :
+    #(pairHits L p r) = #(pairHitResidues L p r) := by
+  have hd := Nat.pos_of_dvd_of_pos (prime_order_dvd hp ho) (Nat.sub_pos_of_lt hp.one_lt)
+  have hq : (L-1) / orderOf (2 : ZMod p) ≤ 0 := (Nat.div_eq_of_lt (by omega)).le
+  have h := pairHits_lift_sqrt hp ho hw hr (le_refl #(pairHitResidues L p r)) hq
+  apply Nat.le_antisymm _ card_image_le
+  simpa [pairHitResidues] using h
+
+theorem testZ3 {r : ℕ} (hr : ¬ 3 ∣ r) :
+    #({a ∈ range 9 ×ˢ range 9 | 2 ^ a.1 + 2 ^ a.2 ≡ r [MOD 9]}) ≤ 26 := by
+  have hp : Nat.Prime 3 := by decide
+  have ho : Odd 3 := ⟨1, rfl⟩
+  have hw : ¬ Wieferich 3 := by
+    intro h
+    exact (by decide : ¬ 2 ^ (3 - 1) ≡ 1 [MOD 3 ^ 2]) h.2.2
+  have hd : orderOf (2 : ZMod 3) = 2 := by
+    let : Fact (Nat.Prime 2) := ⟨by decide⟩
+    apply orderOf_eq_prime <;> decide
+  have hm : #(pairHitResidues 9 3 r) ≤ 1 := by
+    have h := pairHitResidues_add_two_le hp ho hr 9
+    omega
+  have hq : (9-1) / orderOf (2 : ZMod 3) ≤ 4 := by rw [hd]
+  have h := pairHits_lift_sqrt hp ho hw hr hm hq
+  rw [show Nat.sqrt ((8 * 1 + 4) * 4 ^ 2) = 13 by symm; exact Nat.eq_sqrt.mpr (by decide)] at h
+  change #(pairHits 9 3 r) + 8 ≤ 34 at h
+  change #(pairHits 9 3 r) ≤ 26
+  omega
+
+theorem testZ31 {r : ℕ} (hr : ¬ 31 ∣ r) :
+    #({a ∈ range 20 ×ˢ range 20 | 2 ^ a.1 + 2 ^ a.2 ≡ r [MOD 961]}) ≤ 12 := by
+  have hp : Nat.Prime 31 := by decide
+  have ho : Odd 31 := ⟨15, rfl⟩
+  have hw : ¬ Wieferich 31 := by
+    intro h
+    exact (by decide : ¬ 2 ^ (31 - 1) ≡ 1 [MOD 31 ^ 2]) h.2.2
+  have hd : orderOf (2 : ZMod 31) = 5 := by
+    let : Fact (Nat.Prime 5) := ⟨by decide⟩
+    apply orderOf_eq_prime <;> decide
+  have hm : #(pairHitResidues 20 31 r) ≤ 3 := by
+    have h := pairHitResidues_le_half hp ho hr (by rw [hd]; decide) 20
+    rw [hd] at h
+    omega
+  have hq : (20-1) / orderOf (2 : ZMod 31) ≤ 3 := by rw [hd]
+  have h := pairHits_lift_sqrt hp ho hw hr hm hq
+  rw [show Nat.sqrt ((8 * 3 + 4) * 3 ^ 2) = 15 by symm; exact Nat.eq_sqrt.mpr (by decide)] at h
+  change #(pairHits 20 31 r) + 6 ≤ 18 at h
+  change #(pairHits 20 31 r) ≤ 12
+  omega
+
+end Checks.Lifts
