@@ -3214,3 +3214,191 @@ theorem check1 : ordinaryAt 364 ∧ ¬ordinaryCyclo 364 ∧ ¬freeOrder 364 := b
     ((order_dvd_mersenne _ _).mp (orderOf_dvd_iff_pow_eq_one.mpr hx))
 
 end Checks.Mixed
+
+namespace Checks.SquareSieve
+
+open Erdos11 Erdos11.SquareSieve
+
+theorem check1 : ∀ n : ℕ, Odd n → n < 10^7 → 1 < n →
+    ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l :=
+  erdos_11.variants.finite_bound1
+
+theorem check2 (n : ℕ) (hn : Odd n) (hu : n < 10^7) (hl : 1 < n) :
+    ∃ k l : ℕ, Squarefree k ∧ 1 ≤ l ∧ l ≤ 6 ∧ n = k + 2^l :=
+  (six_iff hn hl (by omega)).mpr (by omega)
+
+theorem check3 (j t : ℕ) (hj : j < 16) (ht : t < 32 ∨ 524256 ≤ t ∧ t < 524288) :
+    ∃ k l : ℕ, Squarefree k ∧ 1 ≤ l ∧ l ≤ 6 ∧ 2*(j*524288+t)+3 = k + 2^l := by
+  have ho : Odd (2*(j*524288+t)+3) := Nat.odd_iff.mpr (by omega)
+  exact (six_iff ho (by omega) (by omega)).mpr (by omega)
+
+theorem check4 : Squarefree (10329790 : ℕ) ∧ Squarefree (10329663 : ℕ) := by
+  have ho : Odd (10329791 : ℕ) := ⟨5164895,rfl⟩
+  have bad := mt (six_iff ho (by decide) (by decide)).mp (not_not.mpr rfl)
+  obtain ⟨k,b,hk,hb,he⟩ := six ho (by decide) (by decide)
+  obtain ⟨m,a,hm,ha,ha',hf⟩ := seven ho (by decide) (by decide)
+  have eb : b = 0 := by
+    by_contra h
+    exact bad ⟨k,b,hk,by omega,hb,he⟩
+  have ea : a = 7 := by
+    by_contra h
+    exact bad ⟨m,a,hm,ha,by omega,hf⟩
+  subst b a
+  rw [show k = 10329790 by omega] at hk
+  rw [show m = 10329663 by omega] at hm
+  exact ⟨hk,hm⟩
+
+theorem check5 (N : ℕ) :
+    (∀ n : ℕ, Odd n → 1 < n → n ≤ N →
+      ∃ m b : ℕ, Squarefree m ∧ b ≤ 5 ∧ n = m + 2^b) ↔ N < 434977 := by
+  constructor
+  · intro h
+    by_contra! hn
+    obtain ⟨m,b,hs,hb,he⟩ := h 434977 ⟨217488,rfl⟩ (by decide) hn
+    exact six_sharp ⟨m,b,hs,by omega,he⟩
+  intro h n ho hl hu
+  obtain ⟨m,b,hs,_,hb,he⟩ := five ho hl (by omega)
+  exact ⟨m,b,hs,hb,he⟩
+
+theorem check6 (N : ℕ) :
+    (∀ n : ℕ, Odd n → 1 < n → n ≤ N →
+      ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 6 ∧ n = m + 2^b) ↔ N < 10329791 := by
+  constructor
+  · intro h
+    by_contra! hn
+    have ho : Odd (10329791 : ℕ) := ⟨5164895,rfl⟩
+    exact (six_iff ho (by decide) (by decide)).mp (h _ ho (by decide) hn) rfl
+  intro h n ho hl hu
+  exact (six_iff ho hl (by omega)).mpr (by omega)
+
+theorem check7 : Squarefree (434913 : ℕ) ∧
+    ¬∃ k b : ℕ, Squarefree k ∧ b < 6 ∧ 434977 = k + 2^b := by
+  have bad : ∀ b : Fin 6, ¬Squarefree (434977-2^b.val : ℕ) := by decide +kernel
+  have sharp : ¬∃ k b : ℕ, Squarefree k ∧ b < 6 ∧ 434977 = k + 2^b := by
+    rintro ⟨k,b,hk,hb,he⟩
+    apply bad ⟨b,hb⟩
+    simpa only [he,Nat.add_sub_cancel]
+  obtain ⟨k,b,hk,hb,he⟩ := six (n := 434977) ⟨217488,rfl⟩ (by decide) (by decide)
+  have h : b = 6 := by
+    by_contra h
+    exact sharp ⟨k,b,hk,by omega,he⟩
+  subst b
+  rw [show k = 434913 by omega] at hk
+  exact ⟨hk,sharp⟩
+
+theorem check8 :
+    ∃ k b : ℕ, Squarefree k ∧ 1 ≤ b ∧ b ≤ 6 ∧ b < 24 ∧ 33554433 = k + 2^24 + 2^b := by
+  obtain ⟨k,b,hk,hl,hu,he⟩ := (six_iff (n := 16777217) ⟨8388608,rfl⟩
+    (by decide) (by decide)).mpr (by decide)
+  exact ⟨k,b,hk,hl,hu,by omega,by omega⟩
+
+theorem check9 (n : ℕ) (hn : Odd n) (lo : 16760835 ≤ n) (hi : n < 17179869184) :
+    ∃ (k : ℕ) (S : Finset ℕ), Squarefree k ∧ S.card = 11 ∧
+      (∀ j ∈ S, 1 ≤ j ∧ j < 34) ∧ (S.filter (fun i => i ≤ 13)).card = 1 ∧
+      n = k + ∑ i ∈ S, 2^i :=
+  prescribed_distinct (r := 10) short_range (by decide) hn (by omega) (by omega)
+
+theorem check10 (n : ℕ) (ho : Odd n) (hu : n ≤ 33554433) :
+    (∃ m a b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b < a ∧ n = m + 2^a + 2^b) ↔ 7 ≤ n := by
+  constructor
+  · rintro ⟨m,a,b,hs,hb,ha,he⟩
+    have hm := hs.ne_zero
+    have hb' := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hb
+    have ha' := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (show 2 ≤ a by omega)
+    omega
+  intro hl
+  obtain ⟨m,b,hs,hb,_,ha,_,he⟩ := two_distinct ho hl hu
+  exact ⟨m,_,b,hs,hb,ha,he⟩
+
+theorem check11 : Two 3 ∧ Two 5 ∧ Two 33554433 :=
+  ⟨two ⟨1,rfl⟩ (by decide) (by decide), two ⟨2,rfl⟩ (by decide) (by decide),
+   two ⟨16777216,rfl⟩ (by decide) (by decide)⟩
+
+theorem check12 (n : ℕ) (ho : Odd n) (hl : 257 ≤ n) (hu : n ≤ 259) :
+    ∃ m a b : ℕ, Squarefree m ∧ 7 ≤ a ∧ a ≤ 8 ∧ 1 ≤ b ∧ b ≤ 7 ∧ b < a ∧
+      n = m + 2^a + 2^b := by
+  obtain ⟨m,b,hs,hb,hb',ha,_,he⟩ := two_distinct ho (by omega) (by omega)
+  have h : 7 ≤ (n-2).log2 ∧ (n-2).log2 ≤ 8 := by
+    rw [Nat.odd_iff] at ho
+    rcases show n = 257 ∨ n = 259 by omega with rfl | rfl <;> decide
+  exact ⟨m,_,b,hs,h.1,h.2,hb,hb',ha,he⟩
+
+theorem check13 : ∃ m b : ℕ, Squarefree m ∧ 1 ≤ b ∧ b ≤ 7 ∧ 33554433 = m + 2^24 + 2^b := by
+  obtain ⟨m,b,hs,hb,hb',_,_,he⟩ := two_distinct (n := 33554433) ⟨16777216,rfl⟩
+    (by decide) (by decide)
+  exact ⟨m,b,hs,hb,hb',he⟩
+
+theorem check14 (n : ℕ) (hn : ¬4 ∣ n) (hl : 1 < n) (hu : n ≤ 16777218) :
+    ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l :=
+  not_four_dvd hn hl (.inl hu)
+
+theorem check15 : One 2 ∧ One 16777218 ∧ One 33554434 :=
+  ⟨not_four_dvd (by decide) (by decide) (.inl (by decide)),
+   not_four_dvd (by decide) (by decide) (.inl (by decide)),
+   not_four_dvd (by decide) (by decide) (.inr ⟨⟨16777217,rfl⟩,by decide⟩)⟩
+
+theorem check16 : ∃ k b : ℕ, Squarefree k ∧ 8 ≤ b ∧ 20659582 = k + 2^b := by
+  obtain ⟨k,b,hs,he⟩ := not_four_dvd (n := 20659582) (by decide) (by decide)
+    (.inr ⟨⟨10329791,rfl⟩,by decide⟩)
+  refine ⟨k,b,hs,?_,he⟩
+  by_contra! h
+  have bad : ∀ i : Fin 8, ¬Squarefree (20659582-2^i.val : ℕ) := by decide +kernel
+  apply bad ⟨b,h⟩
+  simpa only [he,Nat.add_sub_cancel]
+
+theorem check17 (n : ℕ) (hn : Odd n) (hl : 7 ≤ n) (hu : n ≤ 33554433) :
+    (let a := (n-2).log2
+     ∃ k b : ℕ, Squarefree k ∧ 1 ≤ b ∧ b ≤ 6 ∧ b < a ∧ n = k + 2^a + 2^b) ↔
+      n ≠ 27107007 := by
+  constructor
+  · rintro ⟨k,b,hk,hb,hb',_,he⟩ rfl
+    have ho : Odd (10329791 : ℕ) := ⟨5164895,rfl⟩
+    change 27107007 = k + 2^24 + 2^b at he
+    exact (six_iff ho (by decide) (by decide)).mp ⟨k,b,hk,hb,hb',by omega⟩ rfl
+  intro h
+  let a := (n-2).log2
+  obtain ⟨m,b,hm,hb,_,hba,ha,he⟩ := two_distinct hn hl hu
+  change b < a at hba
+  change a ≤ 24 at ha
+  by_cases hs : a ≤ 7
+  · exact ⟨m,b,hm,hb,by omega,hba,he⟩
+  have lo : 2^a ≤ n-2 := Nat.log2_self_le (by omega)
+  have hi : n-2 < 2^(a+1) := Nat.lt_log2_self
+  rw [pow_succ] at hi
+  have ho : Odd (n-2^a) := by
+    obtain ⟨i,hi⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : a ≠ 0)
+    rw [Nat.odd_iff] at hn ⊢
+    rw [hi,pow_succ] at lo ⊢
+    omega
+  have hx : n-2^a ≠ 10329791 := by
+    by_cases heq : a = 24
+    · rw [heq]
+      omega
+    have := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (show a ≤ 23 by omega)
+    omega
+  have ht := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) ha
+  obtain ⟨k,c,hk,hc,hc',he'⟩ := (six_iff ho (by omega) (by omega)).mpr hx
+  exact ⟨k,c,hk,hc,hc',show c < a by omega,show n = k + 2^a + 2^c by omega⟩
+
+theorem check18 (n : ℕ) (hn : Even n) (hd : ¬4 ∣ n) (hu : n ≤ 33554434) :
+    (∃ k b : ℕ, Squarefree k ∧ b ≤ 7 ∧ n = k + 2^b) ↔ n ≠ 20659582 := by
+  constructor
+  · rintro ⟨k,b,hk,hb,he⟩ rfl
+    have bad : ∀ i : Fin 8, ¬Squarefree (20659582-2^i.val : ℕ) := by decide +kernel
+    apply bad ⟨b,by omega⟩
+    simpa only [he,Nat.add_sub_cancel]
+  intro h
+  rw [Nat.even_iff] at hn
+  have ho : Odd (n/2) := Nat.odd_iff.mpr (by omega)
+  by_cases hs : n = 2
+  · exact ⟨1,0,squarefree_one,by decide,hs⟩
+  obtain ⟨k,b,hk,hb,hb',he⟩ := (six_iff ho (by omega) (by omega)).mpr (by omega)
+  have ok : Odd k := by
+    obtain ⟨i,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : b ≠ 0)
+    rw [pow_succ] at he
+    rw [Nat.odd_iff] at ho ⊢
+    omega
+  exact ⟨2*k,b+1,(Nat.squarefree_mul ok.coprime_two_left).mpr ⟨Nat.squarefree_two,hk⟩,
+    by omega,by rw [pow_succ]; omega⟩
+
+end Checks.SquareSieve
