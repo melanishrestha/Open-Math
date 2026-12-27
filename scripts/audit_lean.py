@@ -10,6 +10,14 @@ ALLOWED = frozenset({'propext', 'Classical.choice', 'Quot.sound'})
 # Lean generates these while compiling definitions. Inventory.lean still checks
 # their transitive dependencies, as it does for every private helper and definition.
 GENERATED = {
+    ('OrderedLemma', 'Erdos11.Ordered.independent.eq_1'),
+    ('OrderedLemma', 'Erdos11.Ordered.compatible.congr_simp'),
+    ('OrderedLemma', 'Erdos11.Ordered.mean.congr_simp'),
+    ('OrderedLemma', 'Erdos11.Ordered.mean.eq_1'),
+    ('OrderedLemma', 'Erdos11.Ordered.Z.eq_1'),
+    ('OrderedLemma', 'Erdos11.Ordered.mean.eq_2'),
+    ('OrderedLemma', 'Erdos11.Ordered.compatible.eq_1'),
+    ('OrderedLemma', 'Erdos11.Ordered.success.eq_1'),
     ('SignedLift', 'Erdos11.signedPairWeight.eq_1'),
     ('Common', 'Erdos11.diffWeight.eq_1'),
     ('Common', 'Erdos11.sharedWeight.eq_1'),
