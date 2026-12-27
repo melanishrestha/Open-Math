@@ -1,7 +1,7 @@
-# Lean contributions
+# Before every push
 
-Work on focused research branches. Promote a change to main through a reviewed pull request. State each theorem's scope, including any external assumptions. Keep conjectures as definitions until proved. Separate the original statement from stronger versions and finite tests.
+Commit, then run `cd lean && lake test`. Fix every failure and repeat. Use a research branch and independent adversarial review before merging to `main`.
 
-Use the [pinned Lean project](lean/) and [verification policy](docs/formalization.md). Add an independent probe in [tests/](tests/) when a statement or a boundary case needs one. Have a separate reviewer check the mathematical translation and the compiled dependencies. Run both commands in [the README](README.md) before promotion. Keep caches, local logs and build products out of Git.
+Keep proofs in the existing Lean modules and independent examples in [Checks](lean/Checks.lean). Report every public theorem with `#print axioms`. Preserve the exact target, premises, provenance and boundary cases. Allow only `propext`, `Classical.choice` and `Quot.sound`.
 
-No proof holes, new axioms, unchecked evaluation or assumptions of the target. Keep this repository focused on checked Lean code.
+No proof holes, unchecked evaluation, code comments, research notes or generated output. Remove superseded files and update all callers in the same change.

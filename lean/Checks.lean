@@ -1,0 +1,2694 @@
+module
+
+import Certificates
+import Covers
+import Erdos11
+import Events
+import Grids
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.NormNum.Prime
+import Moments
+import Pairs
+import Patterns
+import SmallOrders
+import Witnesses
+
+namespace Checks.Clip
+
+open Finset Erdos11
+noncomputable section
+
+private def p (a : Bool) : ℝ := if a then 1 / 8 else 7 / 8
+private def x (a : Bool) (_ : ℕ) : ℝ := if a then 4 else 0
+private def z (a b : Bool) : ℝ := if a || b then 0 else 1
+private def k (_ _ : ℕ) : ℝ := 1
+private def w (_ : ℕ) : ℝ := 1 / 2
+private def outcomes : Finset Bool := {true, false}
+
+theorem check1 : z true true < crossBound {0} {0} k (x true) (x true) := by
+  norm_num [z, crossBound, k, x]
+
+theorem check2 : (1 : ℝ) / 4 ≤ ∑ a ∈ outcomes, p a * ∑ b ∈ outcomes, p b * z a b := by
+  have unit : ∑ a ∈ outcomes, p a = 1 := by norm_num [outcomes, p]
+  have pw : ∀ a ∈ outcomes, 0 ≤ p a := by
+    intro a _
+    cases a <;> norm_num [p]
+  have pos : ∀ a ∈ outcomes, ∀ i ∈ ({0} : Finset ℕ), 0 ≤ x a i := by
+    intro a _ i _
+    cases a <;> norm_num [x]
+  have price : ∀ i ∈ ({0} : Finset ℕ), ∑ a ∈ outcomes, p a * x a i ≤ w i := by
+    intro i _
+    norm_num [outcomes, p, x, w]
+  have fac : ∑ i ∈ ({0} : Finset ℕ), w i ≤ 1 := by norm_num [w]
+  have lower : (1 : ℝ) / 4 = crossBound {0} {0} k w w := by norm_num [crossBound, k, w]
+  rw [lower]
+  refine clipped_cross_bound {0} {0} k (fun _ _ _ _ ↦ le_rfl)
+    outcomes outcomes p p unit unit pw pw x x pos pos w w price price fac fac z ?_ ?_
+  · intro a _ b _
+    cases a <;> cases b <;> norm_num [z]
+  · intro a _ ha b _
+    cases a
+    · cases b <;> norm_num [x, k, z, crossBound]
+    · norm_num [x] at ha
+
+end
+
+end Checks.Clip
+
+namespace Checks.Clique
+
+open Erdos11 Finset
+
+theorem check1 (p : ℕ) [Fact p.Prime] (μ : ZMod (p ^ 2) → ℝ)
+    (hp : ∀ x, 0 ≤ μ x) (hm : ∑ x, μ x = 1)
+    (s : Finset (ZMod (p ^ 2))) (hs : s.Nonempty) (a : ZMod p)
+    (hc : ∀ i ∈ s, ZMod.castHom (dvd_pow_self p (by decide : 2 ≠ 0)) (ZMod p) i = a)
+    (w D : ℝ) (hw : 0 ≤ w) (hd : 0 ≤ D)
+    (he : ∀ i : ZMod (p ^ 2), i ≠ 0 →
+      ZMod.castHom (dvd_pow_self p (by decide : 2 ≠ 0)) (ZMod p) i = 0 → ‖cyclicSum μ i‖ ≤ D)
+    (ha : ∀ i ∈ s, w ≤ ‖cyclicSum μ i‖ ^ 2)
+    (large : 2 < w * s.card) (many : 16 * D ^ 2 < s.card * w ^ 3) :
+    (s.card : ℝ) ^ 4 * w ^ 6 ≤
+      4 * fourCliqueMass s (fun i j ↦ if i = j then 0 else ‖cyclicSum μ (i - j)‖) := by
+  have h := cyclic_clique μ hp hm (dvd_pow_self p (by decide : 2 ≠ 0)) s hs
+    (fun i hi j hj ↦ (hc i hi).trans (hc j hj).symm) w D hw hd he ha
+  exact (h.resolve_left (not_le_of_gt large)).resolve_left (not_le_of_gt many)
+
+theorem check2 {ι : Type*} (s : Finset ι) (hs : 16 < s.card) :
+    (s.card : ℝ) ^ 4 ≤ 4 * fourCliqueMass s (fun _ _ ↦ 1) := by
+  have h16 : (16 : ℝ) < s.card := by exact_mod_cast hs
+  have hp : s.Nonempty := card_pos.mp (lt_trans (by decide : 0 < 16) hs)
+  have h := four_clique_projections (𝕜 := ℝ) s hp (fun _ ↦ (1 : ℝ)) 1 (fun _ _ ↦ 1)
+    (by simp) (by simp) (fun _ _ _ _ ↦ zero_le_one)
+    (fun _ _ _ _ _ ↦ by simp) 1 1 zero_le_one (fun _ _ _ _ ↦ le_rfl)
+    (fun _ _ ↦ by simp)
+  rw [one_mul, one_pow, one_pow, one_pow, mul_one,mul_one,mul_one] at h
+  exact (h.resolve_left (by linarith)).resolve_left h16.not_ge
+
+theorem check3 {ι : Type*} (a : ι) (h : ι → ι → ℝ) (ha : h a a = 0) :
+    fourCliqueMass {a} h = 0 := by
+  simp [fourCliqueMass, ha]
+
+end Checks.Clique
+
+namespace Checks.Common
+
+set_option autoImplicit false
+open Finset Erdos11
+
+theorem check1 {G : Type*} [Fintype G] [AddCommGroup G] [DecidableEq G]
+    (P H : Finset G) :
+    ∑ s, ∑ t, (∑ x ∈ P, (if s-x ∈ H then (1:ℝ) else 0) *
+      (if t-x ∈ H then (1:ℝ) else 0))^2 =
+    ∑ z, diffWeight (fun a ↦ if a ∈ P then 1 else 0) z *
+      diffWeight (fun b ↦ if b ∈ H then 1 else 0) z ^ 2 :=
+  sharedWeight_reverse P (fun b ↦ if b ∈ H then 1 else 0)
+
+theorem check2 {G : Type*} [Fintype G] [AddCommGroup G] [DecidableEq G]
+    (P H S : Finset G) (d : ℕ)
+    (hn : ∀ a ∈ P, d ≤ #{h ∈ H | a+h ∈ S}) :
+    let p : G → ℝ := fun x ↦ if x ∈ P then 1 else 0
+    let w : G → ℝ := fun x ↦ if x ∈ S then 1 else 0
+    (d:ℝ)^2 * (∑ z, diffWeight p z ^ 2) ≤
+      (H.card:ℝ) * ∑ s, ∑ t, w s * w t * sharedWeight H p s t * diffWeight p (s-t) := by
+  intro p w
+  apply sharedWeight_lower H p w d
+  · intro a
+    simp only [p]
+    split <;> norm_num
+  · positivity
+  · intro a ha
+    have ha' : a ∈ P := by simpa [p] using ha
+    have h := hn a ha'
+    simpa [w] using (Nat.cast_le.mpr h : (d:ℝ) ≤ (#{h ∈ H | a+h ∈ S} : ℝ))
+
+end Checks.Common
+
+namespace Checks.Cost
+
+open Filter Erdos11
+
+namespace CostRef
+
+theorem distinct_progression {P : Finset ℕ} {c : ℕ → ℕ} {L r : ℕ}
+    (hp : ∀ p ∈ P, Nat.Prime p ∧ Odd p)
+    (hc : ∀ j, 1 ≤ j → j ≤ L → ∃ p ∈ P, 2^j ≡ 2^(c p) [MOD p^2])
+    (hr : 1 ≤ r) (hs : (4 * ∏ p ∈ P, p ^ 2) * r ≤ 2^L) :
+    ∃ f : Fin r → ℕ, Function.Injective f ∧ ∀ i,
+      1 < f i ∧ 2 ^ L < f i ∧ f i < 2 ^ (L+1) ∧ Odd (f i) ∧
+      ∀ k j : ℕ, Squarefree k → f i ≠ k + 2 ^ j := by
+  have hrun : RunCover P c L := by
+    intro j hj hj'
+    obtain ⟨p,h,he⟩ := hc j hj hj'
+    exact ⟨p,h,(pow_two_modEq_iff (hp p h).1 (hp p h).2 _ _).mp he⟩
+  obtain ⟨a,ha,hd,H⟩ := exceptions_of_run hp hrun hr hs
+  refine ⟨fun i => a + (4 * ∏ p ∈ P, p ^ 2)*i.val, ?_, ?_⟩
+  · intro i j hij
+    exact Fin.ext (Nat.eq_of_mul_eq_mul_left hd (Nat.add_left_cancel hij))
+  · intro i
+    obtain ⟨hb,ho,hc'⟩ := H i.val i.isLt
+    have h1 : 1 ≤ 2 ^ L := Nat.one_le_pow _ _ (by decide)
+    have h2 := lt_of_lt_of_le ha (Nat.le_add_right a ((4 * ∏ p ∈ P, p ^ 2)*i.val))
+    exact ⟨lt_of_le_of_lt h1 h2,h2,hb,ho,fun k j hk he => hc' ⟨k,j,hk,he⟩⟩
+
+theorem counterexamples_of_frequent_runs
+    (h : ∃ᶠ L : ℕ in atTop, ∃ P c, OddPrimes P ∧ RunCover P c L ∧
+      4 * ∏ p ∈ P, p ^ 2 ≤ 2 ^ L) :
+    ¬ (∀ᶠ n : ℕ in atTop, Odd n → ∃ k j : ℕ, Squarefree k ∧ n = k + 2 ^ j) := by
+  intro he
+  obtain ⟨N,hN⟩ := eventually_atTop.mp (run_cost_of_erdos_11 he)
+  obtain ⟨L,hL,P,c,hp,hc,hcost⟩ := frequently_atTop.mp h N
+  exact Nat.not_lt_of_ge hcost (hN L hL P c hp hc)
+
+theorem free_powers {P : Finset ℕ} {c : ℕ → ℕ} {L : ℕ}
+    (hp : OddPrimes P) (hc : RunCover P c L)
+    (hm : ∃ h, 1 ≤ h ∧ ∀ p ∈ P, ¬ (2^h ≡ 2^(c p) [MOD p^2])) :
+    ∃ b : ℕ → ℕ, (∀ j, 1 ≤ j → j ≤ L → ∃ p ∈ P, 2^j ≡ 2^(b p) [MOD p^2]) ∧
+      ∀ p ∈ P, ¬ (2^(L+1) ≡ 2^(b p) [MOD p^2]) := by
+  have hn : ¬ExponentCover P c := by
+    intro h
+    obtain ⟨j,_,hj⟩ := hm
+    obtain ⟨p,hp',he⟩ := h j
+    exact hj p hp' ((pow_two_modEq_iff (hp p hp').1 (hp p hp').2 _ _).mpr he)
+  obtain ⟨b,hb,hb'⟩ := free_after_run hp hc hn
+  refine ⟨b,?_,?_⟩
+  · intro j hj hj'
+    obtain ⟨p,h,he⟩ := hb j hj hj'
+    exact ⟨p,h,(pow_two_modEq_iff (hp p h).1 (hp p h).2 _ _).mpr he⟩
+  · intro p h he
+    exact hb' ⟨p,h,(pow_two_modEq_iff (hp p h).1 (hp p h).2 _ _).mp he⟩
+
+end CostRef
+
+end Checks.Cost
+
+namespace Checks.Cover
+
+open Filter Erdos11
+variable {I : Type*} (f : I → ℕ) (P : Finset ℕ) (r c : ℕ → ℕ)
+abbrev Good (P : Finset ℕ) := ∀ p ∈ P, Nat.Prime p ∧ Odd p
+abbrev Hit {I : Type*} (f : I → ℕ) (P : Finset ℕ) (r : ℕ → ℕ) :=
+  ∀ i, ∃ p ∈ P, f i ≡ r p [MOD p^2]
+abbrev Miss {I : Type*} (f : I → ℕ) (n : ℕ) :=
+  ∀ i k, Squarefree k → n ≠ k + f i
+noncomputable abbrev period (p : ℕ) := orderOf (2 : ZMod (p^2))
+abbrev Classes (P : Finset ℕ) (c : ℕ → ℕ) :=
+  ∀ j : ℕ, ∃ p ∈ P, j ≡ c p [MOD period p]
+abbrev single (n : ℕ) := ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l
+abbrev pair (n : ℕ) := ∃ k l m : ℕ, Squarefree k ∧ n = k + 2^l + 2^m
+abbrev sums (ij : ℕ × ℕ) : ℕ := 2^ij.1 + 2^ij.2
+theorem check1 : erdos_11 = (∀ᶠ n : ℕ in atTop, Odd n → ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l) := rfl
+theorem check2 (n : ℕ) : One n = single n := rfl
+theorem check3 (n : ℕ) : Two n = pair n := rfl
+theorem check4 (hp : Good P) (hc : Hit f P r) :
+    let d := 4 * ∏ p ∈ P, p^2
+    ∃ a < d, a ≡ 1 [MOD 4] ∧ ∀ t : ℕ, Odd (a+d*t) ∧ Miss f (a+d*t) :=
+  square_cover_progression hp hc
+theorem check5 (hp : Good P) (hc : Hit f P r) : ∃ᶠ n in atTop, Odd n ∧ Miss f n :=
+  square_cover_frequently hp hc
+theorem check6 (p i j : ℕ) (hp : p.Prime) (ho : Odd p) :
+    2^i ≡ 2^j [MOD p^2] ↔ i ≡ j [MOD period p] :=
+  pow_two_modEq_iff hp ho i j
+theorem check7 (hp : Good P) : Classes P c ↔
+    ∀ j, 1 ≤ j → j ≤ P.lcm period → ∃ p ∈ P, j ≡ c p [MOD period p] :=
+  exponent_cover_iff_period hp c
+theorem check8 (hp : Good P) : Hit sums P r ↔
+    ∀ i j, 1 ≤ i → i ≤ P.lcm period → 1 ≤ j → j ≤ P.lcm period →
+      ∃ p ∈ P, 2^i + 2^j ≡ r p [MOD p^2] :=
+  two_cover_iff_period hp r
+theorem check9 (hp : Good P) : (∃ a, Hit (fun i : ℕ => 2^i) P a) ↔ ∃ b, Classes P b :=
+  square_cover_iff_exponent_cover hp
+theorem check10 (hp : Good P) (hc : Classes P c) :
+    ¬ (∀ᶠ n : ℕ in atTop, Odd n → ∃ k l : ℕ, Squarefree k ∧ n = k + 2^l) :=
+  not_erdos_11_of_cover hp hc
+theorem check11 (hp : Good P) (hc : Hit sums P r) :
+    ∃ᶠ n : ℕ in atTop, Odd n ∧ ¬ (∃ k l m : ℕ, Squarefree k ∧ n = k + 2^l + 2^m) :=
+  two_cover_frequently hp hc
+theorem check12 (a d : ℕ) (hd : 0 < d) :
+    (∃ᶠ k : ℕ in atTop, Squarefree k ∧ k ≡ a [MOD d]) ↔ Squarefree (Nat.gcd a d) :=
+  squarefree_residue_iff a hd
+theorem check13 (a d : ℕ) (hd : 0 < d) :
+    (∀ t, Miss f (a+d*t)) ↔ ∀ i, ∃ p : ℕ, Nat.Prime p ∧ p^2 ∣ d ∧ f i ≡ a [MOD p^2] :=
+  avoids_progression_iff f a hd
+theorem check14 :
+    (∃ a d : ℕ, 0 < d ∧ ∀ t, Odd (a+d*t) ∧ ¬ single (a+d*t)) ↔
+    ∃ Q, Good Q ∧ ∃ b, Classes Q b := one_progression_iff
+theorem check15 :
+    (∃ a d : ℕ, 0 < d ∧ ∀ t, Odd (a+d*t) ∧ ¬ pair (a+d*t)) ↔
+    ∃ Q, Good Q ∧ ∃ a, Hit sums Q a := two_progression_iff
+theorem check16 (S : Finset ℕ) (T : ℕ) (h : T ∉ S) :
+    ∃ᶠ n : ℕ in atTop, Odd n ∧ (∃ k, Squarefree k ∧ n = k + T) ∧
+      ∀ s ∈ S, ¬ ∃ k, Squarefree k ∧ n = k + s :=
+  prescribed_shift_frequently S T h
+theorem check17 (L : ℕ) : ∃ᶠ n : ℕ in atTop, Odd n ∧
+    IsLeast {i : ℕ | ∃ k, Squarefree k ∧ n = k + 2^i} L :=
+  least_exponent_frequently L
+theorem check18 (L : ℕ) : ∃ᶠ n : ℕ in atTop, Odd n ∧
+    IsLeast {m : ℕ | ∃ i j k : ℕ, max i j = m ∧ Squarefree k ∧ n = k + 2^i + 2^j} L :=
+  least_max_exponent_frequently L
+private theorem sixFree : Squarefree (6:ℕ) :=
+  (Nat.squarefree_mul (by decide : Nat.Coprime 2 3)).mpr
+    ⟨Nat.squarefree_two, (Nat.prime_iff.mp Nat.prime_three).squarefree⟩
+theorem check19 : coverPeriod ∅ = 1 := by simp [coverPeriod]
+theorem check20 : ¬ ExponentCover ∅ c := by intro h; simpa using h 0
+theorem check21 : ¬ SquareCover sums ∅ r := by intro h; simpa using h (0,0)
+theorem check22 : ∃ a < 4, a ≡ 1 [MOD 4] ∧ ∀ t : ℕ, Odd (a+4*t) ∧
+    Avoids (fun _ : Empty => 0) (a+4*t) := by
+  have h1 : OddPrimes ∅ := by simp [OddPrimes]
+  have h2 : SquareCover (fun _ : Empty => 0) ∅ (fun _ => 0) := fun i => nomatch i
+  simpa using square_cover_progression h1 h2
+theorem check23 : 0 ≡ 6 [MOD orderOf (2 : ZMod (3^2))] :=
+  (pow_two_modEq_iff Nat.prime_three (by decide) 0 6).mp (by decide)
+theorem check24 : (2:ℕ)^2 ≡ 2^3 [MOD 2^2] ∧ ¬ ((2:ℕ)^0 ≡ 2^1 [MOD 2^2]) := by decide
+theorem check25 : ∃ᶠ k : ℕ in atTop, Squarefree k ∧ k ≡ 0 [MOD 1] :=
+  (squarefree_residue_iff 0 (by decide : 0 < 1)).mpr (by simp)
+theorem check26 : ∃ᶠ k : ℕ in atTop, Squarefree k ∧ k ≡ 0 [MOD 6] :=
+  (squarefree_residue_iff 0 (by decide : 0 < 6)).mpr (by simpa using sixFree)
+theorem check27 : ∃ᶠ k : ℕ in atTop, Squarefree k ∧ k ≡ 6 [MOD 12] :=
+  (squarefree_residue_iff 6 (by decide : 0 < 12)).mpr (by rw [show Nat.gcd 6 12 = 6 by decide]; exact sixFree)
+theorem check28 : ¬ (∃ᶠ k : ℕ in atTop, Squarefree k ∧ k ≡ 0 [MOD 4]) := by
+  rw [squarefree_residue_iff 0 (by decide : 0 < 4)]
+  decide
+theorem check29 : Squarefree (Nat.gcd 1 0) ∧ ¬ (∃ᶠ k : ℕ in atTop, Squarefree k ∧ k ≡ 1 [MOD 0]) := by
+  refine ⟨by simp, fun h => ?_⟩
+  obtain ⟨k, hk, _, he⟩ := frequently_atTop.mp h 2
+  simp [Nat.ModEq] at he
+  omega
+theorem check30 : ∀ t : ℕ, Avoids (fun _ : Unit => 1) (1+4*t) :=
+  (avoids_progression_iff _ 1 (by decide : 0 < 4)).mpr fun _ =>
+    ⟨2, Nat.prime_two, by decide, Nat.ModEq.refl _⟩
+theorem check31 : ∀ t : ℕ, Avoids (fun _ : Unit => 10) (1+9*t) :=
+  (avoids_progression_iff _ 1 (by decide : 0 < 9)).mpr fun _ =>
+    ⟨3, Nat.prime_three, by decide, by decide⟩
+theorem check32 : ¬ (∀ t : ℕ, Avoids (fun _ : Unit => 12) (1+1*t)) := by
+  intro h
+  exact h 12 () 1 squarefree_one rfl
+theorem check33 : ∃ᶠ n : ℕ in atTop, Odd n ∧ Squarefree n := by
+  apply (prescribed_shift_frequently ∅ 0 (by simp)).mono
+  rintro n ⟨ho, ⟨k, hk, rfl⟩, _⟩
+  exact ⟨ho, hk⟩
+theorem check34 : ∃ᶠ n : ℕ in atTop, Odd n ∧ (∃ k, Squarefree k ∧ n = k + 1) ∧ ¬ Squarefree n := by
+  apply (prescribed_shift_frequently {0, 2} 1 (by decide)).mono
+  rintro n ⟨ho, hk, h⟩
+  exact ⟨ho, hk, fun hn => h 0 (by decide) ⟨n, hn, rfl⟩⟩
+theorem check35 : ∃ᶠ n : ℕ in atTop, Odd n ∧ (∃ k : ℕ, Squarefree k ∧ n = k + 1) :=
+  (least_exponent_frequently 0).mono fun _ h => ⟨h.1, h.2.1⟩
+theorem check36 : ∃ᶠ n : ℕ in atTop, Odd n ∧ (∃ k : ℕ, Squarefree k ∧ n = k + 1 + 1) := by
+  apply (least_max_exponent_frequently 0).mono
+  rintro n ⟨ho, ⟨i, j, k, h0, hk, he⟩, _⟩
+  rw [show i=0 by omega, show j=0 by omega] at he
+  exact ⟨ho, k, hk, he⟩
+theorem check37 : ∃ᶠ n : ℕ in atTop, Odd n ∧ pair n ∧ ¬ (∃ k : ℕ, Squarefree k ∧ n = k + 1 + 1) := by
+  apply (least_max_exponent_frequently 1).mono
+  rintro n ⟨ho, ⟨i, j, k, _, hk, he⟩, hmin⟩
+  refine ⟨ho, ⟨k, i, j, hk, he⟩, ?_⟩
+  rintro ⟨l, hl, hl'⟩
+  exact Nat.not_succ_le_zero 0 (hmin (show (0:ℕ) ∈ _ from ⟨0, 0, l, rfl, hl, hl'⟩))
+theorem check38 (hp : Good P) (hc : Hit sums P r) :
+    ¬ (∀ n : ℕ, Odd n → 1 < n → ∃ k l m : ℕ, Squarefree k ∧ n = k + 2^l + 2^m) := by
+  intro h
+  obtain ⟨n, hn, ho, h2⟩ := frequently_atTop.mp (two_cover_frequently hp hc) 2
+  exact h2 (h n ho hn)
+
+end Checks.Cover
+
+namespace Checks.Density
+
+open Erdos11 Filter Finset Topology
+namespace DensityCheck
+
+theorem single :
+    Tendsto (frequency (fun n => Odd n ∧ ¬∃ s j : ℕ, Squarefree s ∧ n = s + 2^j))
+      atTop (𝓝 0) ↔ ¬∃ P : Finset ℕ, (∀ p ∈ P, Nat.Prime p ∧ Odd p) ∧
+      ∃ c : ℕ → ℕ, ∀ j : ℕ, ∃ p ∈ P, j ≡ c p [MOD orderOf (2 : ZMod (p^2))] :=
+  density_one_power_iff
+
+theorem pairs :
+    Tendsto (frequency (fun n => Odd n ∧
+        ¬∃ s a b : ℕ, Squarefree s ∧ n = s + 2^a + 2^b)) atTop (𝓝 0) ↔
+      ¬∃ P : Finset ℕ, (∀ p ∈ P, Nat.Prime p ∧ Odd p) ∧
+        ∃ r : ℕ → ℕ, ∀ ij : ℕ × ℕ, ∃ p ∈ P,
+          2^(ij.1) + 2^(ij.2) ≡ r p [MOD p^2] :=
+  density_two_powers_iff
+
+theorem prescribed :
+    Tendsto (frequency (fun n => Odd n ∧
+      ∀ i s : ℕ, Squarefree s →
+        n ≠ s + (2^(i+1) + 2^(i+1+(if 3 ∣ n ∧ ¬9 ∣ n then 3 else 1)))))
+      atTop (𝓝 0) ↔
+      ¬∃ P : Finset ℕ, (∀ p ∈ P, Nat.Prime p ∧ Odd p) ∧ 3 ∉ P ∧
+        ∃ c : ℕ → ℕ, ∀ j : ℕ, ∃ p ∈ P, j ≡ c p [MOD orderOf (2 : ZMod (p^2))] :=
+  diagonal_density_iff
+
+theorem all_shifts (A : Set ℕ) :
+    ∃ z : ℝ, Tendsto (frequency (fun n => Odd n ∧
+      ∀ i : A, ∀ k, Squarefree k → n ≠ k + i.val)) atTop (𝓝 z) :=
+  ⟨_,failure_density (fun i : A => i.val)⟩
+
+theorem no_periodic_residue (A : Set ℕ) :
+    Tendsto (frequency (fun n => Odd n ∧ Avoids (fun i : A => i.val) n ∧
+      ¬∃ d : ℕ, 0 < d ∧ ∀ t, Odd (n+d*t) ∧ Avoids (fun i : A => i.val) (n+d*t)))
+      atTop (𝓝 0) :=
+  (sparse_iff_tendsto_zero _).mp (sparse_nonperiodic (fun i : A => i.val))
+
+theorem conditional_cardinality (h : ∀ S : Finset ℕ, (∀ p ∈ S,
+    Wieferich p ∧ 100000 < p) → S.card ≤ 313) :
+    Tendsto (frequency diagonalFailure) atTop (𝓝 0) := by
+  by_contra hb
+  obtain ⟨S,hS,hs⟩ := diagonal_density_fiber hb
+  exact (h S hs).not_gt hS
+end DensityCheck
+
+end Checks.Density
+
+namespace Checks.DirectSupport
+
+open Finset Erdos11
+namespace ReviewerSupport
+theorem direct {P : Finset ℕ} {r : ℕ → ℕ} {k B : ℕ} (hb : gapThreshold B)
+    (hp : ∀ p ∈ P, p.Prime ∧ Odd p)
+    (hc : ∀ e : Fin (k+1) → ℕ, ∃ p ∈ P, (∑ i, 2^e i) ≡ r p [MOD p^2])
+    (hn : ∀ p ∈ P, ¬ ∀ e : Fin (k+1) → ℕ, ∃ q ∈ P.erase p, (∑ i, 2^e i) ≡ r q [MOD q^2]) :
+    ∀ p ∈ P, p^2 < 2^B ∧ p < 2^B := by
+  intro p hm
+  have ho := squareOrder_pos (hp p hm).1 (hp p hm).2
+  have hle := max_order_of_threshold (k := k) (r := r) hb hp ⟨hc,hn⟩ p hm
+  have hh : 1 < 2 ^ squareOrder p := Nat.one_lt_pow ho.ne' (by decide)
+  have hpow := (pow_two_modEq_iff (hp p hm).1 (hp p hm).2 (squareOrder p) 0).mpr
+    (Nat.modEq_zero_iff_dvd.mpr (dvd_refl _))
+  rw [pow_zero] at hpow
+  have hd : p^2 ∣ 2^squareOrder p - 1 := (Nat.modEq_iff_dvd' hh.le).mp hpow.symm
+  have hp2 : p ≤ p^2 := by
+    rw [pow_two]
+    exact Nat.le_mul_of_pos_right p (hp p hm).1.pos
+  have hsize := Nat.le_of_dvd (by omega : 0 < 2^squareOrder p - 1) hd
+  have hend := Nat.pow_le_pow_right (by decide : 0 < 2) hle
+  omega
+
+end ReviewerSupport
+
+end Checks.DirectSupport
+
+namespace Checks.DoubleRoot
+
+set_option autoImplicit false
+open Erdos11 Finset Polynomial
+
+theorem check1 : 2 * ({1, 7} : Finset (ZMod 25)).card ≤ 4 + 1 := by
+  let : Fact (1 < (25 : ℕ)) := ⟨by decide⟩
+  have hr : IsUnit (8 : ZMod 25) := (ZMod.isUnit_iff_coprime 8 25).mpr (by decide)
+  have ha : IsUnit ((1 : ZMod 25) - 7) := by
+    rw [show (1 : ZMod 25) - 7 = (19 : ℕ) by decide]
+    exact (ZMod.isUnit_iff_coprime 19 25).mpr (by decide)
+  apply shifted_root_bound (t := 4) _ (by decide) (by decide) hr
+  · intro x hx y hy hne
+    simp only [mem_insert, mem_singleton] at hx hy
+    rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+    · exact (hne rfl).elim
+    · exact ha
+    · simpa only [neg_sub] using ha.neg
+    · exact (hne rfl).elim
+  · intro x hx
+    simp only [mem_insert, mem_singleton] at hx
+    rcases hx with rfl | rfl <;> decide
+
+theorem check2 : (7 : ZMod 7) = 0 ∧
+    (∀ x ∈ ({2, 3, 4, 5, 6} : Finset (ZMod 7)), x^6 = 1 ∧ (1 - x)^6 = 1) ∧
+    6 + 1 < 2 * ({2, 3, 4, 5, 6} : Finset (ZMod 7)).card := by
+  refine ⟨by decide, ?_, by decide⟩
+  intro x hx
+  simp only [mem_insert, mem_singleton] at hx
+  rcases hx with rfl | rfl | rfl | rfl | rfl <;> decide
+
+end Checks.DoubleRoot
+
+namespace Checks.Entropy
+
+open Erdos11
+
+#print Erdos11.bitEntropy
+#check @Erdos11.word_entropy_bounds
+#check @Erdos11.four_block_weight
+
+theorem check1 (x : ℝ) :
+    bitEntropy x = ((-x * Real.log x) - ((1-x) * Real.log (1-x))) / Real.log 2 := rfl
+
+theorem direct_entropy :
+    bitEntropy (0.11003 : ℝ) > 1/2 ∧
+    bitEntropy (0.09 : ℝ) > 24/55 ∧
+    bitEntropy (0.07246 : ℝ) > 3/8 ∧
+    bitEntropy (0.03571 : ℝ) > 2/9 := by
+  have hb := word_entropy_bounds
+  norm_num at hb ⊢
+  exact hb
+
+theorem direct_cost :
+    ((2:ℝ)/7 * 0.11003 + (31/81-2/7)*0.09 + (5/11-31/81)*0.07246 +
+      (1/2-5/11)*0.03571) < 0.047 := by
+  have hb := four_block_weight
+  norm_num at hb ⊢
+
+theorem check2 :
+    (1 : ℝ)/2 < bitEntropy (11003/100000) ∧
+    (24 : ℝ)/55 < bitEntropy (9/100) ∧
+    (3 : ℝ)/8 < bitEntropy (3623/50000) ∧
+    (2 : ℝ)/9 < bitEntropy (3571/100000) :=
+  Erdos11.word_entropy_bounds
+
+theorem check3 :
+    ((2:ℝ)/7 * (11003/100000) + (31/81-2/7)*(9/100) +
+     (5/11-31/81)*(3623/50000) + (1/2-5/11)*(3571/100000)) < 47/1000 :=
+  Erdos11.four_block_weight
+
+#check @Erdos11.sphere_entropy_bounds
+#check @Erdos11.sphere_weight
+#check @Erdos11.rounded_sphere_weight
+
+theorem check4 :
+    bitEntropy (0.08:ℝ) > 2/5 ∧
+    bitEntropy (0.078:ℝ) > 0.395 ∧
+    bitEntropy (0.0941:ℝ) > 0.45 ∧
+    bitEntropy (0.0615:ℝ) > 1/3 := by
+  have h := sphere_entropy_bounds
+  norm_num at h ⊢
+  exact h
+
+theorem check5 : (10/21:ℝ) * 0.0941 + (1/42)*0.0615 < 0.04628 := by
+  have h := sphere_weight
+  linarith
+
+theorem check6 {M : ℝ} {l m u v : ℕ} (hlm : l ≤ m)
+    (hl : (l:ℝ) ≤ 10*M/21) (hm : (m:ℝ) ≤ M/2)
+    (hu : (u:ℝ) ≤ (941/10000)*(l:ℝ))
+    (hv : (v:ℝ) ≤ (123/2000)*((m-l:ℕ):ℝ)) :
+    ((u+v:ℕ):ℝ) ≤ 3887/84000*M :=
+  rounded_sphere_weight hlm hl hm hu hv
+
+end Checks.Entropy
+
+namespace Checks.Fiber
+
+open Erdos11
+namespace FiberCheck
+
+variable (P : Finset ℕ) (c r : ℕ → ℕ) (a d : ℕ)
+abbrev wf (p : ℕ) := p.Prime ∧ Odd p ∧ 2^(p-1) ≡ 1 [MOD p^2]
+abbrev primes (P : Finset ℕ) := ∀ p ∈ P, p.Prime ∧ Odd p
+abbrev cover (P : Finset ℕ) (c : ℕ → ℕ) :=
+  ∀ i : ℕ, ∃ p ∈ P, i ≡ c p [MOD orderOf (2 : ZMod (p^2))]
+abbrev large (P : Finset ℕ) (N : ℕ) :=
+  ∃ S ⊆ P, N ≤ S.card ∧ ∀ p ∈ S, wf p ∧ p > 100000
+
+theorem check1 (h : ∀ p ∈ P, wf p ∧ p > 100000) :
+    (∑ p ∈ P, 1 / (orderOf (2 : ZMod (p^2)) : ℚ)) ≤ ((P.card : ℚ) + 351/33)/390 :=
+  large_fiber_weight P h
+theorem check2 : ∃ S ⊆ P, (∀ p ∈ S, wf p ∧ p > 100000) ∧
+    wieferichMass P ≤ ((S.card : ℚ) + 351/33)/390 + 1/364 + 1/1755 := mass_fiber_bound P
+theorem check3 (hp : primes P) (hc : cover P c) : large P 249 := cover_fiber_count hp hc
+theorem check4 (hp : primes P) (hn : 3 ∉ P) (hc : cover P c) : large P 314 :=
+  cover_without_three_fiber_count hp hn hc
+theorem check5 (hp : primes P) (hc : ∀ i j : ℕ, ∃ p ∈ P, 2^i + 2^j ≡ r p [MOD p^2]) :
+    large P 314 := two_cover_fiber_count (r := r) hp (fun z => hc z.1 z.2)
+theorem check6 (hd : 0 < d) (ha : Odd a)
+    (h : ∀ t : ℕ, ¬ ∃ m i : ℕ, Squarefree m ∧ a+d*t = m+2^i) :
+    10^2490 < d := one_step_fiber hd ha h
+theorem check7 (hd : 0 < d) (ha : Odd a)
+    (h : ∀ t : ℕ, ¬ ∃ m i j : ℕ, Squarefree m ∧ a+d*t = m+2^i+2^j) :
+    10^3140 < d := two_step_fiber hd ha h
+
+theorem check8 : (2:ℕ)^33 < 100001^2 ∧ 100001^2 < 2^34 := by decide
+theorem check9 : (∑ i ∈ Finset.Ico (364:ℕ) 390, (390 - i)) = 351 := by decide +kernel
+theorem check10 : (667:ℚ)/1000 - 1/364 - 1/1755 - (248+351/33)/390 = 13859/27027000 := by norm_num
+theorem check11 : (2501:ℚ)/3000 - 1/364 - 1/1755 - (313+351/33)/390 = 13859/27027000 := by norm_num
+
+end FiberCheck
+
+end Checks.Fiber
+
+namespace Checks.Flex
+
+open Erdos11 Finset
+namespace FlexCheck
+
+variable (P W : Finset ℕ) (r c : ℕ → ℕ) (a d s i j q : ℕ)
+
+abbrev oddPrimes (S : Finset ℕ) := ∀ p ∈ S, p.Prime ∧ Odd p
+abbrev wf (p : ℕ) := p.Prime ∧ Odd p ∧ 2^(p-1) ≡ 1 [MOD p^2]
+noncomputable abbrev period (p : ℕ) := orderOf (2 : ZMod (p^2))
+abbrev classes (S : Finset ℕ) (e : ℕ → ℕ) :=
+  ∀ j : ℕ, ∃ p ∈ S, j ≡ e p [MOD period p]
+abbrev pairHits (S : Finset ℕ) (t : ℕ → ℕ) :=
+  ∀ i j : ℕ, ∃ p ∈ S, 2^i + 2^j ≡ t p [MOD p^2]
+abbrev fails (a d : ℕ) :=
+  ∀ t : ℕ, ¬ ∃ m i j : ℕ, Squarefree m ∧ a + d*t = m + 2^i + 2^j
+abbrev stepGap (n : ℕ) := if 3 ∣ n ∧ ¬9 ∣ n then 3 else 1
+abbrev many (S : Finset ℕ) :=
+  ∃ T ⊆ S, 303 ≤ T.card ∧ ∀ p ∈ T, wf p ∧ 100000 < p
+open scoped Classical in
+noncomputable abbrev mass (S : Finset ℕ) := ∑ p ∈ S.filter wf, 1 / (period p : ℚ)
+noncomputable abbrev missing (S : Finset ℕ) (e : ℕ → ℕ) :=
+  let L := S.lcm period
+  (((range L \ S.biUnion (fun p => (range L).filter
+    fun j => j ≡ e p [MOD period p])).card : ℚ) / (L : ℚ))
+
+theorem check1 : oddGap a = stepGap a := rfl
+theorem check2 : squareOrder q = period q := rfl
+theorem check3 : gap P c = missing P c := rfl
+theorem mass_eq : wieferichMass P = mass P := by
+  classical
+  unfold wieferichMass mass
+  refine Finset.sum_congr ?_ (fun _ _ => rfl)
+  ext p
+  rw [mem_filter, mem_filter]
+  exact Iff.rfl
+theorem check4 : Two a ↔ ∃ m i j : ℕ, Squarefree m ∧ a = m + 2^i + 2^j := Iff.rfl
+theorem check5 : ¬ (2^i + 2^(i + stepGap a) ≡ a [MOD 9]) := oddGap_avoids_three a i
+theorem check6 (hp : oddPrimes P)
+    (h : ∀ j : ℕ, ∃ p ∈ P, 2^(j+s) + 2^(j+s + stepGap (r 3)) ≡ r p [MOD p^2]) :
+    ∃ e, classes (P.erase 3) e := diagonal_erase_three (r := r) hp s h
+theorem check7 (hp : oddPrimes P) (h : pairHits P r) : ∃ e, classes (P.erase 3) e :=
+  two_cover_erase_three (r := r) hp (fun z => h z.1 z.2)
+theorem check8 (hd : 0 < d) (ha : Odd a) (h : fails a d) :
+    ∃ S, oddPrimes S ∧ 3 ∉ S ∧ (∀ p ∈ S, p^2 ∣ d) ∧ ∃ e, classes S e :=
+  two_progression_erase_three hd ha h
+theorem check9 (hp : oddPrimes P) (hne : 3 ∉ P) :
+    2501 / 3000 - mass P < missing P c := by
+  rw [← mass_eq]
+  exact gap_without_three hp hne c
+theorem check10 (hp : oddPrimes P) (hne : 3 ∉ P) (h : classes P c) :
+    2501 / 3000 < mass P := by
+  rw [← mass_eq]
+  exact mass_without_three hp hne h
+theorem check11 (hp : oddPrimes P) (hne : 3 ∉ P) (h : classes P c) : many P :=
+  cover_without_three_further hp hne h
+theorem check12 (hp : oddPrimes P) (h : pairHits P r) : many P :=
+  two_cover_three_hundred_three (r := r) hp (fun z => h z.1 z.2)
+theorem check13 (hd : 0 < d) (ha : Odd a) (h : fails a d) : 10^3030 < d :=
+  two_step_three_thousand hd ha h
+
+theorem check14 (hp : oddPrimes P) : 1 - (∑ p ∈ P, 1 / (period p : ℚ)) ≤ missing P c :=
+  missing_weight P c hp
+theorem check15 (hp : oddPrimes P) (hn : ∀ p ∈ P, ¬ wf p) :
+    (∑ p ∈ P, 1 / (period p : ℚ)) < 333 / 1000 := ordinary_mass hp hn
+theorem check16 (hw : ∀ p ∈ W, wf p) :
+    (∑ p ∈ W, 1 / (period p : ℚ)) ≤ (W.card : ℚ) * (1/364) := count_weight W hw
+theorem check17 : (∑ p ∈ W, 1 / (period p : ℚ)) ≤
+    (∑ p ∈ W.erase q, 1 / (period p : ℚ)) + 1 / (period q : ℚ) := weight_erase W q
+theorem check18 (hp : ∀ p ∈ W, p.Prime) (hd : ∀ p ∈ W, p^2 ∣ d) : (∏ p ∈ W, p^2) ∣ d :=
+  prime_sq_product W hp hd
+
+theorem check19 (hp : oddPrimes P) (h : ∀ i j : ℕ, 0 < i → i < j →
+    ∃ p ∈ P, 2^i + 2^j ≡ r p [MOD p^2]) : ∃ e, classes (P.erase 3) e := by
+  apply diagonal_erase_three (r := r) hp 1
+  intro n
+  exact h (n+1) _ (by omega) (by unfold oddGap; split <;> omega)
+theorem check20 (hp : oddPrimes P) (h : ∀ i j : ℕ, 1 ≤ i → i ≤ P.lcm period →
+    1 ≤ j → j ≤ P.lcm period → ∃ p ∈ P, 2^i + 2^j ≡ r p [MOD p^2]) :
+    ∃ e, classes (P.erase 3) e :=
+  two_cover_erase_three hp ((two_cover_iff_period hp r).mpr h)
+theorem check21 (hp : oddPrimes P) (hn : 3 ∉ P) (h : pairHits P r) : ∃ e, classes P e := by
+  have hh := two_cover_erase_three (r := r) hp (fun z => h z.1 z.2)
+  rwa [erase_eq_of_notMem hn] at hh
+theorem check22 (hp : oddPrimes P) (h : pairHits P r) :
+    ∃ t : ℕ → ℕ, ∀ i : ℕ, ∃ p ∈ P.erase 3, 2^i ≡ t p [MOD p^2] :=
+  (square_cover_iff_exponent_cover (P := P.erase 3)
+    (fun p hm => hp p (mem_erase.mp hm).2)).mpr
+      (two_cover_erase_three (r := r) hp (fun z => h z.1 z.2))
+
+theorem many_factor (hd : 0 < d) (ha : Odd a) (h : fails a d) :
+    ∃ T : Finset ℕ, 303 ≤ T.card ∧ (∀ p ∈ T, wf p ∧ 100000 < p) ∧ (∏ p ∈ T, p^2) ∣ d := by
+  obtain ⟨S,hp,hn,hdv,e,hc⟩ := two_progression_erase_three hd ha h
+  obtain ⟨T,hs,hc',hw⟩ := cover_without_three_further hp hn hc
+  exact ⟨T, hc', hw, prime_sq_product T (fun p h => (hp p (hs h)).1)
+    (fun p h => hdv p (hs h))⟩
+theorem check23 (hd : 0 < d) (hle : d ≤ 10^3030) (ha : Odd a) :
+    ∃ t m i j : ℕ, Squarefree m ∧ a + d*t = m + 2^i + 2^j := by
+  by_contra h
+  exact (not_lt_of_ge hle) (two_step_three_thousand hd ha (fun t hk => h ⟨t,hk⟩))
+
+theorem total_count (hp : oddPrimes P) (h : pairHits P r) :
+    ∃ T ⊆ P, 304 ≤ T.card ∧ ∀ p ∈ T, wf p := by
+  classical
+  obtain ⟨e,hc⟩ := two_cover_erase_three (r := r) hp (fun z => h z.1 z.2)
+  have hw := mass_without_three (fun p hm => hp p (mem_erase.mp hm).2) (notMem_erase _ _) hc
+  let T := (P.erase 3).filter Wieferich
+  have ht : ∀ p ∈ T, Wieferich p := fun _ h => (mem_filter.mp h).2
+  have hb : 2501 / 3000 < (T.card : ℚ) * (1/364) := lt_of_lt_of_le hw (count_weight T ht)
+  refine ⟨T, fun _ h => (mem_erase.mp (mem_filter.mp h).1).2, ?_, ht⟩
+  by_contra! hh
+  have hi : (T.card : ℚ) ≤ 303 := by exact_mod_cast (by omega : T.card ≤ 303)
+  linarith
+
+theorem check24 : (List.range 9).map oddGap = [1,1,1,3,1,1,3,1,1] := by decide
+theorem check25 : oddGap 0 = 1 ∧ oddGap 9 = 1 ∧ oddGap 12 = 3 ∧ oddGap 18 = 1 := by decide
+theorem check26 : gap ∅ c = 1 := by simp [gap, missed, coverPeriod]
+theorem check27 : ¬ pairHits {3} r := by
+  intro h
+  obtain ⟨p, hp, hm⟩ := h 0 (0 + oddGap (r 3))
+  rw [mem_singleton.mp hp] at hm
+  exact oddGap_avoids_three (r 3) 0 hm
+theorem check28 : period 1093 = 364 ∧ period 3511 = 1755 := known_square_orders
+theorem check29 : (1 : ℚ) - 333/1000 + 1/6 = 2501/3000 := by norm_num
+theorem check30 : (2501 : ℚ)/3000 - 1/364 - 1/1755 - 302/364 = 1669/2457000 := by norm_num
+theorem check31 : (2501 : ℚ)/3000 < 1/364 + 1/1755 + 303/364 := by norm_num
+theorem check32 : (10 : ℕ)^3030 = 100000^(2*303) ∧ 100000^(2*303) < 100001^(2*303) := by
+  decide +kernel
+
+theorem check33 : 9 * 2^0 ≡ 9 * 2^1 [MOD 9] ∧ ¬ (2^0 ≡ 2^1 [MOD 9]) := by decide
+
+theorem check34 : (2^0 + 2^1) ≡ 3 [MOD 4] ∧ ¬ (2^1 + 2^2 ≡ 3 [MOD 4]) := by decide
+
+end FlexCheck
+
+end Checks.Flex
+
+namespace Checks.FullFiber
+
+open Finset Erdos11
+namespace ReviewerFiber
+
+noncomputable section
+open scoped Classical
+
+def total (P : Finset ℕ) := (P.filter fun p => p.Prime ∧ Odd p ∧
+  2^(p-1) ≡ 1 [MOD p^2] ∧ p ≠ 1093 ∧ p ≠ 3511).card
+
+theorem lower {W P : Finset ℕ} {k : ℕ} (hs : W ⊆ P) (hn : k ≤ W.card)
+    (hw : ∀ p ∈ W, Wieferich p ∧ 100000 < p) : k ≤ total P := by
+  refine hn.trans (card_le_card ?_)
+  intro p h
+  obtain ⟨⟨pp,po,pe⟩,hbig⟩ := hw p h
+  exact mem_filter.mpr ⟨hs h, pp,po,pe,by omega,by omega⟩
+
+theorem one_direct {P : Finset ℕ} {r : ℕ → ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ Odd p)
+    (hc : ∀ j : ℕ, ∃ p ∈ P, (2^j) ≡ r p [MOD p^2]) :
+    249 ≤ total P := by
+  obtain ⟨c,he⟩ := (square_cover_iff_exponent_cover hp).mp ⟨r,hc⟩
+  obtain ⟨W,hs,hn,hw⟩ := cover_fiber_count hp he
+  exact lower hs hn hw
+
+theorem two_direct {P : Finset ℕ} {r : ℕ → ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ Odd p)
+    (hc : ∀ i j : ℕ, ∃ p ∈ P, (2^i+2^j) ≡ r p [MOD p^2]) :
+    314 ≤ total P := by
+  obtain ⟨W,hs,hn,hw⟩ := two_cover_fiber_count (r := r) hp fun z => hc z.1 z.2
+  exact lower hs hn hw
+
+end
+end ReviewerFiber
+
+end Checks.FullFiber
+
+namespace Checks.FullW
+
+open Finset Erdos11
+namespace ReviewerWord
+
+noncomputable section
+open scoped Classical
+
+def total (P : Finset ℕ) := (P.filter fun p => p.Prime ∧ Odd p ∧
+  2^(p-1) ≡ 1 [MOD p^2] ∧ p ≠ 1093 ∧ p ≠ 3511).card
+
+theorem both {P : Finset ℕ} {r : ℕ → ℕ} {k : ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ Odd p)
+    (hc : ∀ e : Fin (k+1) → ℕ, ∃ p ∈ P, (∑ i, 2^e i) ≡ r p [MOD p^2]) :
+    66366 * 4^k < 100000 * total P ∧
+    66368 * (∑ j ∈ range (k+1), Nat.choose 33 j) < 100000 * total P := by
+  have incl {W : Finset ℕ} (hs : W ⊆ P) (hw : ∀ p ∈ W, Wieferich p ∧ 100000 < p) :
+      W.card ≤ total P := by
+    apply card_le_card
+    intro p h
+    obtain ⟨⟨pp,po,pe⟩,hbig⟩ := hw p h
+    exact mem_filter.mpr ⟨hs h, pp,po,pe,by omega,by omega⟩
+  constructor
+  · obtain ⟨W,hs,hw,h⟩ := exponential_coverage_cost (r := r) (k := k) hp hc
+    exact lt_of_lt_of_le h (Nat.mul_le_mul_left _ (incl hs hw))
+  obtain ⟨W,hs,hw,h⟩ := binomial_coverage_cost (r := r) (d := 33) (k := k) le_rfl hp hc
+  exact lt_of_lt_of_le h (Nat.mul_le_mul_left _ (incl hs hw))
+
+theorem numeric : (667 : ℚ)/1000 - 1/364 - 1/1755 - 66368/100000 = 181/61425000 := by norm_num
+
+end
+end ReviewerWord
+
+end Checks.FullW
+
+namespace Checks.GcdGrid
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 (M : ℕ) :
+    (∑ m ∈ Icc 1 M, ∑ n ∈ Icc 1 M, (m.gcd n : ℝ)^2 / ↑(m * n)) ≤
+      min ((M : ℝ) * (∑ i ∈ Icc 1 M, (1 : ℝ) / i)^2) (4 * M) := by
+  simp only [Nat.cast_mul]
+  exact le_min (gcd_grid_le_harmonic M) (gcd_grid_le_four_mul M)
+
+theorem check2 (M : ℕ) (A B : Finset ℕ) (ha : A ⊆ Icc 1 M) (hb : B ⊆ Icc 1 M) :
+    (∑ m ∈ A, ∑ n ∈ B, (m.gcd n : ℝ)^2 / (m * (n : ℝ))) ≤
+      (M : ℝ) * (1 + Real.log M)^2 := by
+  refine le_trans ?_ (gcd_grid_le_log M)
+  calc
+    _ ≤ ∑ m ∈ A, ∑ n ∈ Icc 1 M, (m.gcd n : ℝ)^2 / (m * (n : ℝ)) :=
+      sum_le_sum fun _ _ ↦ sum_le_sum_of_subset_of_nonneg hb (fun _ _ _ ↦ by positivity)
+    _ ≤ _ := sum_le_sum_of_subset_of_nonneg ha
+      (fun _ _ _ ↦ sum_nonneg fun _ _ ↦ by positivity)
+
+theorem check3 : (∑ m ∈ Icc 1 (0 : ℕ), ∑ n ∈ Icc 1 (0 : ℕ),
+    (m.gcd n : ℝ)^2 / (m * (n : ℝ))) = 0 := by simp
+
+theorem check4 : (∑ m ∈ Icc 1 (1 : ℕ), ∑ n ∈ Icc 1 (1 : ℕ),
+    (m.gcd n : ℝ)^2 / (m * (n : ℝ))) = 1 := by simp
+
+end Checks.GcdGrid
+
+namespace Checks.GraphGrid
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 (h₄ : 4 ∣ 24) (h₆ : 6 ∣ 24) (f : ZMod 4 → ZMod 4) (b : ZMod 6) :
+    residuePairMean (fun p ↦ residueGraph f (residuePair h₄ p) *
+      residueGraph (fun _ ↦ b) (residuePair h₆ p)) ≤ 1 / 12 ∧
+    residuePairMean (fun p ↦ residueGraph id (residuePair h₄ p) *
+      residueGraph id (residuePair h₆ p)) = 1 / 12 := by
+  have h := residueGraph_overlap_le_lcm h₄ h₆ f (fun _ ↦ b)
+  have he := residueGraph_overlap_id h₄ h₆
+  norm_num [show Nat.lcm 4 6 = 12 by decide] at h he
+  exact ⟨h, he⟩
+
+theorem check2 (f : ∀ m, ZMod m → ZMod m) :
+    residuePairMean (m := 24) (fun p ↦ residueGraphCount {4,6} f p ^ 2) ≤ 7 / 12 ∧
+    residuePairMean (m := 24) (fun p ↦ residueGraphCount {4,6} (fun _ ↦ id) p ^ 2) =
+      7 / 12 := by
+  have hs : ∀ m ∈ ({4,6} : Finset ℕ), m ∣ 24 := by decide
+  have h := residueGraphCount_secondMoment_lcm_grid _ hs f
+  have he := residueGraphCount_secondMoment_id _ hs
+  norm_num [show Nat.lcm 4 6 = 12 by decide, show Nat.lcm 6 4 = 12 by decide] at h he
+  exact ⟨h, he⟩
+
+theorem check3 (f : ∀ m, ZMod m → ZMod m) :
+    residuePairMean (m := 24) (fun p ↦ residueGraphCount (Icc 1 4) f p ^ 2) ≤
+      15625 / 1728 := by
+  have h := residueGraphCount_secondMoment_harmonic_cube 4
+    (L := 24) (by decide) f
+  norm_num [show Icc 1 (4 : ℕ) = {1,2,3,4} by decide] at h
+  exact h
+
+theorem check4 {L : ℕ} [NeZero L] (M : ℕ) (hL : ∀ m ∈ Icc 1 M, m ∣ L)
+    (f : ∀ m, ZMod m → ZMod m) :
+    residuePairMean (m := L) (fun p ↦ residueGraphCount (Icc 1 M) f p ^ 2) ≤
+      min (4 * (M : ℝ)) ((1 + Real.log M)^3) :=
+  le_min (residueGraphCount_secondMoment M hL f)
+    (residueGraphCount_secondMoment_log_cube M hL f)
+
+theorem check5 : (∑ m ∈ Icc 1 (0 : ℕ), ∑ n ∈ Icc 1 (0 : ℕ), (1 : ℝ) / (m.lcm n : ℝ)) ≤ 0 := by
+  exact (lcm_grid_le_harmonic_cube 0).trans (by simp)
+
+end Checks.GraphGrid
+
+namespace Checks.Kernel
+
+open Finset Erdos11
+
+namespace KernelCheck
+
+variable {N a b c d r x y z v m s t : ℕ}
+
+theorem check1 (hN : Odd N) (hab : a < r+1) (hbc : r+1 < c)
+    (ha : N = m*x^2 + 2^a) (hb : N = m*y^2 + 2^(r+1)) (hc : N = m*z^2 + 2^c) :
+    a = 0 ∧ m = 1 ∧ 2 ≤ r ∧ c = 2*r ∧ N = 2^(2*r)+1 ∧
+    x = 2^r ∧ y+1 = 2^r ∧ z = 1 :=
+  three_equal_multipliers hN hab hbc ha hb hc
+
+theorem check2 (r : ℕ) (h : 2 ≤ r) :
+    let n := 2^(2*r)+1
+    Odd n ∧ 0 < r+1 ∧ r+1 < 2*r ∧ n = (2^r)^2+2^0 ∧
+      n = (2^r-1)^2+2^(r+1) ∧ n = 1^2+2^(2*r) :=
+  equal_multiplier_family r h
+
+theorem check3 (A : Finset ℕ) (hn : Odd N)
+    (h : ∀ j ∈ A, ∃ u, N = m*u^2+2^j) (h₀ : 0 ∉ A ∨ m ≠ 1) :
+    A.card ≤ 2 := multiplier_card_le_two hn A h h₀
+
+theorem check4 (A M : Finset ℕ) (hn : Odd N)
+    (h : ∀ j ∈ A, ∃ k ∈ M, ∃ u, N = k*u^2+2^j) (h₀ : 0 ∉ A ∨ 1 ∉ M) :
+    A.card ≤ 2*M.card := multipliers_cover_bound hn A M h h₀
+
+theorem check5 (hst : s < t) (hs : N = m*x^2+s) (ht : N = m*y^2+t) :
+    N ∈ collisionCandidates s t ∧ (collisionCandidates s t).card ≤ (t-s).divisors.card^2 :=
+  ⟨collision_mem hst hs ht, collision_candidates_card s t⟩
+
+theorem check6 (A S : Finset ℕ)
+    (h : ∀ n ∈ A, ∃ i ∈ S, ∃ j ∈ S, i < j ∧ ∃ k u w, n = k*u^2+i ∧ n = k*w^2+j) :
+    A.card ≤ ∑ i ∈ S, ∑ j ∈ S, (j-i).divisors.card^2 := collision_union_bound A S h
+
+theorem check7 (hst : s < t) :
+    ∃ A : Finset ℕ, (∀ n : ℕ, n ∈ A ↔ t < n ∧ ∃ u : ℕ, (n-s)*(n-t) = u^2) ∧
+      2*A.card+1 = (((t-s)/(t-s).gcd 4)^2).divisors.card :=
+  ⟨exactInputs s t,fun _ => mem_exactInputs hst,card_exactInputs hst⟩
+
+abbrev P (n i j u : ℕ) : Prop :=
+  0 < i ∧ i < j ∧ 2^j < n ∧ (n-2^i)*(n-2^j) = u^2
+
+theorem check8 (hN : Odd N) (h₁ : P N a b x) (h₂ : P N c d y)
+    (hs : c+d = a+b+2*r)
+    (hr : ((2^r*x : ℕ) : ZMod N) = y ∨ ((2^r*x : ℕ) : ZMod N) = -(y : ZMod N)) :
+    a = c ∧ b = d ∧ r = 0 := normalized_pairs_injective hN h₁ h₂ hs hr
+
+theorem check9 (hN : Odd N) (h : P N a b x) (hk : a+b = 2*r) :
+    ¬ ((x : ZMod N) = (↑(2^r : ℕ)) ∨ (x : ZMod N) = -(↑(2^r : ℕ))) :=
+  normalized_pair_nontrivial hN h hk
+
+theorem check10 {p : ℕ} (hp : p.Prime) (ho : Odd p) (hm : 0 < m)
+    (h₁ : P (p^m) a b x) (h₂ : P (p^m) c d y) :
+    Odd (a+b) ∧ a = c ∧ b = d :=
+  ⟨prime_power_pair_odd hp ho hm h₁,prime_power_pair_unique hp ho hm h₁ h₂⟩
+
+end KernelCheck
+
+end Checks.Kernel
+
+namespace Checks.Late
+
+open Erdos11
+namespace LateCheck
+
+def minOne (n j : ℕ) := IsLeast {e : ℕ | ∃ k : ℕ, Squarefree k ∧ n = k + 2^e} j
+
+theorem closed {n j : ℕ} (hs : ∃ k : ℕ, Squarefree k ∧ n = k + 2^j)
+    (h : ∀ u : ℕ, u < j → ¬ ∃ k : ℕ, Squarefree k ∧ n = k + 2^u) : minOne n j :=
+  ⟨hs, fun u hu => le_of_not_gt fun bad => h u bad hu⟩
+
+theorem endpoints :
+    minOne 1125957815426641 10 ∧
+    minOne 1142409838064777 12 ∧
+    minOne 11387974042225030813901381 16 ∧
+    minOne o256Input 256 ∧ jointMinima d32Input 33 32 := by
+  obtain ⟨_,_,ha,hb⟩ := least_exponent_ten
+  obtain ⟨_,_,_,hc,hd⟩ := least_exponent_twelve
+  obtain ⟨_,_,he,hf⟩ := least_exponent_sixteen
+  obtain ⟨_,_,_,⟨k,_,hk,hk'⟩,hg⟩ := o256First
+  obtain ⟨_,_,_,⟨w,_,hw,hw'⟩,hh⟩ := d32First
+  obtain ⟨⟨z,_,hz,hz'⟩,hi⟩ := d32Pair
+  refine ⟨closed ha hb, closed hc hd, closed he hf, closed ⟨k,hk,hk'⟩ hg,
+    closed ⟨w,hw,hw'⟩ hh, ⟨32,32,rfl,z,hz,hz'⟩, ?_⟩
+  rintro m ⟨a,b,rfl,h⟩
+  by_contra! bad
+  exact hi a b (by omega) (by omega) h
+
+theorem witness_compatibility : One o256Input ∧ One d32Input ∧ Two d32Input := by
+  obtain ⟨_,_,_,⟨k,_,hk,hk'⟩,_⟩ := o256First
+  obtain ⟨_,_,_,⟨w,_,hw,hw'⟩,_⟩ := d32First
+  obtain ⟨⟨z,_,hz,hz'⟩,_⟩ := d32Pair
+  exact ⟨⟨k,256,hk,hk'⟩, ⟨w,33,hw,hw'⟩, ⟨z,32,32,hz,by rwa [add_assoc]⟩⟩
+
+theorem four_digit_minimum : minOne o1024Input 1024 ∧ One o1024Input := by
+  obtain ⟨_,_,_,⟨k,_,hk,he⟩,hf⟩ := o1024First
+  exact ⟨closed ⟨k,hk,he⟩ hf, ⟨k,1024,hk,he⟩⟩
+
+end LateCheck
+
+end Checks.Late
+
+namespace Checks.LiftSieve
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 (s : ℕ) : LocalPatterns 1 (fun n => worksAt n s) (fun n => worksAt n s) := by
+  intro n hn P hp
+  refine ⟨{s}, by simp, ?_, fun m hm => hm s (mem_singleton_self s)⟩
+  intro b hb p ph he
+  have e := mem_singleton.mp hb
+  subst b
+  obtain ⟨k, hk, rfl⟩ := hn
+  rw [Nat.right_modEq_add_iff] at he
+  exact Nat.squarefree_iff_prime_squarefree.mp hk p (hp p ph) (by rwa [← pow_two])
+
+theorem check2 (f g : ℕ → ℕ) :
+    let F := fun A : Finset ℕ => ∃ j, A = {f j, g j}
+    Sparse (fun n => ¬ProgressionAt (fun m => ¬hasPattern F m) n ∧ ¬hasPattern F n) := by
+  apply sparse_pattern_nonperiodic (M := 2)
+  rintro A ⟨j, rfl⟩
+  by_cases e : f j = g j <;> simp [e]
+
+theorem check3 : LocalPatterns 0 (fun _ => True) (fun _ => True) :=
+  fun _ _ _ _ => ⟨∅, by simp, by simp, by simp⟩
+
+end Checks.LiftSieve
+
+namespace Checks.LocalBudget
+
+open Erdos11.Ordered Finset
+
+noncomputable section
+
+private def law (_ b : Bool) : ℝ := if b then 1 / 8 else 7 / 8
+private def scope (_ : Bool) : Finset Bool := {true}
+private def score (_ : Bool) (y : Bool → Bool) : ℝ :=
+  if y true = true ∧ y false = true then 1 / 2 else 0
+
+private theorem law_nonneg (a b : Bool) : 0 ≤ law a b := by
+  cases b <;> norm_num [law]
+
+private theorem law_mass (a : Bool) : ∑ b, law a b = 1 := by
+  norm_num [Fintype.univ_bool, law]
+
+private theorem score_nonneg (i : Bool) (y : Bool → Bool) : 0 ≤ score i y := by
+  unfold score
+  split <;> norm_num
+
+private theorem bound (i : Bool) :
+    OrderedScore (B := fun _ ↦ Bool) law [false, true] (scope i) (score i) (1 / 16) := by
+  refine ⟨[false], true, [], rfl, by simp [scope], by simp [scope], by simp [Stable], ?_⟩
+  intro y
+  cases h : y false <;> norm_num [mean, Fintype.univ_bool, score, law, h]
+
+private theorem load (a : Bool) : ∑ j with a ∈ scope j, (1 : ℝ) / 4 ≤ 1 / 2 := by
+  cases a <;> norm_num [scope, Fintype.univ_bool]
+
+theorem check1 (y : Bool → Bool) :
+    9 / 16 ≤ success (B := fun _ ↦ Bool) (compatible scope) law score [false, true] y := by
+  have h := ordered_local_lemma_of_budget (B := fun _ ↦ Bool)
+    (w := fun _ ↦ 1 / 4) (c := fun _ ↦ 1 / 2) (p := fun _ ↦ 1 / 16)
+    (S := scope) (F := score) law_nonneg law_mass score_nonneg bound
+    (by intros; norm_num) (by intros; norm_num) (by intros; norm_num)
+    load (by intros; norm_num [scope]) y
+  norm_num [Fintype.univ_bool] at h
+  exact h
+
+private theorem exp_bound (i : Bool) :
+    1 / 16 ≤ 1 / 4 * Real.exp (-(∑ _a ∈ scope i, 2 * (1 / 2 : ℝ))) := by
+  have h : 1 / 2 ≤ Real.exp (-(1 / 2)) := by
+    linarith [Real.add_one_le_exp (-(1 / 2))]
+  have hh := mul_self_le_mul_self (by norm_num : (0 : ℝ) ≤ 1 / 2) h
+  rw [← Real.exp_add] at hh
+  norm_num [scope] at hh ⊢
+  linarith
+
+theorem check2 : ∃ y : Bool → Bool, ¬ (y true = true ∧ y false = true) := by
+  obtain ⟨y, hy⟩ := exists_ordered_assignment_of_exp_budget (B := fun _ ↦ Bool)
+    (w := fun _ ↦ 1 / 4) (c := fun _ ↦ 1 / 2) (p := fun _ ↦ 1 / 16)
+    (S := scope) (F := score) law_nonneg law_mass score_nonneg bound
+    (by intros; norm_num) (by intros; norm_num) (by intros; norm_num)
+    load exp_bound
+  refine ⟨y, fun he ↦ ?_⟩
+  have hc : Clique (compatible scope) univ := by simp [Clique, compatible, scope]
+  have h := hy univ hc
+  norm_num [Fintype.univ_bool, score, he] at h
+
+theorem check3 {ι A : Type*} [Fintype ι] [DecidableEq A] {S : ι → Finset A}
+    {w : ι → ℝ} {c : A → ℝ} (hw : ∀ i, 0 ≤ w i) (hw' : ∀ i, w i < 1)
+    (hc : ∀ a, c a < 1) (hl : ∀ a, ∑ j with a ∈ S j, w j ≤ c a)
+    (a b : A) (hab : a ≠ b) {t : Finset ι} (ht : ∀ j ∈ t, a ∈ S j ∨ b ∈ S j) :
+    (1 - c a) * (1 - c b) ≤ ∏ j ∈ t, (1 - w j) := by
+  have hh (j : ι) (hj : j ∈ t) : ¬ Disjoint ({a, b} : Finset A) (S j) := by
+    rw [not_disjoint_iff]
+    rcases ht j hj with ha | hb
+    · exact ⟨a, by simp, ha⟩
+    · exact ⟨b, by simp, hb⟩
+  simpa [hab] using budget_product hw hw' hc hl hh
+
+end
+
+end Checks.LocalBudget
+
+namespace Checks.Moment
+
+open Erdos11
+
+theorem check1 (p : ℕ) [Fact p.Prime] (μ : ZMod (p ^ 2) → ℝ)
+    (hp : ∀ x, 0 ≤ μ x) (hm : ∑ x, μ x = 1) (s : (ZMod (p ^ 2))ˣ)
+    (d B : ℝ) (hd : 0 ≤ d) (hd1 : d ≤ 1) (hB : 0 ≤ B)
+    (hs : ∀ i : ZMod (p ^ 2), i ≠ 0 →
+      ZMod.castHom (dvd_pow_self p (by decide : 2 ≠ 0)) (ZMod p) i = 0 →
+      ‖cyclicSum μ i‖ ≤ d ^ 2)
+    (hb : ∀ i : ZMod (p ^ 2), i ≠ 0 → ‖cyclicSum μ i‖ ≤ B) :
+    (∑ x, ∑ y, μ x * μ y * μ (s.val * (x + y))) ≤
+      d * (∑ x, μ x ^ 2) + B / p + 1 / (p : ℝ) ^ 2 := by
+  have hp' : 0 < (p : ℝ) := by exact_mod_cast (Fact.out : p.Prime).pos
+  change rotatedHit μ s ≤ _
+  apply le_of_mul_le_mul_left _ (show 0 < (p : ℝ) ^ 2 by positivity)
+  apply (square_hit_moment μ hp hm s d B hd hd1 hB hs hb).trans
+  have hm₁ : (p : ℝ) ^ 2 * (B / p) = p * B := by field_simp
+  have hm₂ : (p : ℝ) ^ 2 * (1 / (p : ℝ) ^ 2) = 1 := by field_simp
+  rw [mul_add, mul_add, hm₁, hm₂]
+  nlinarith only [mul_nonneg (mul_nonneg hp'.le hB) (sq_nonneg d)]
+
+theorem check2 (μ : ZMod 1 → ℝ) (hm : μ 0 = 1) (s : (ZMod 1)ˣ) :
+    rotatedHit μ s = 1 := by
+  have hh (i : ZMod 1) : μ i = 1 := (congrArg μ (Subsingleton.elim i 0)).trans hm
+  simp [rotatedHit, hh]
+
+theorem check3 (N m : ℕ) [NeZero N] [NeZero m] (hmN : m ∣ N)
+    (μ : ZMod N → ℝ) (hp : ∀ x, 0 ≤ μ x) (hm : ∑ x, μ x = 1)
+    (δ B : ℝ) (hd : 0 ≤ δ) (hd1 : δ ≤ 1) (hB : 0 ≤ B)
+    (hs : ∀ i : ZMod N, i ≠ 0 → ZMod.castHom hmN (ZMod m) i = 0 → ‖cyclicSum μ i‖ ≤ δ)
+    (hb : ∀ i : ZMod N, i ≠ 0 → ‖cyclicSum μ i‖ ≤ B) :
+    ∑ i, ‖cyclicSum μ i‖ ^ 4 ≤ δ * (N * ∑ x, μ x ^ 2) + m * (B ^ 2 * (1 - δ)) + 1 := by
+  rw [← cyclic_plancherel]
+  exact cyclic_moment μ hp hm hmN δ B 2 hd hd1 hB hs hb
+
+end Checks.Moment
+
+namespace Checks.OrderedLemma
+
+open Erdos11.Ordered Finset
+
+theorem check1 {ι : Type*} [DecidableEq ι] [Fintype ι]
+    {K : ι → Finset ι} (hk : ∀ i j, j ∈ K i ↔ i ∈ K j)
+    {J T : Finset ι} (hc : Clique K J) (ht : Clique K T)
+    {w v : ι → ℝ} (he : ∀ i ∉ J, v i = w i)
+    (hw : ∀ i, 0 ≤ w i) (hv : ∀ i, 0 ≤ v i) (hz : ∀ s, 0 < Z K w s)
+    (hbad : 1 ≤ ∑ i ∈ T, v i) : Z K v univ ≤ 0 := by
+  by_contra! h
+  have hp := Z_clique_positive hk hc he hw hv hz h T (subset_univ _)
+  rw [Z_clique hk ht] at hp
+  exact (sub_pos.mp hp).not_ge hbad
+
+noncomputable section
+
+private def coin (_ _ : Bool) : ℝ := 1 / 2
+
+private def support (_ : Bool) : Finset Bool := {true}
+
+private def score (_ : Bool) (y : Bool → Bool) : ℝ :=
+  if y true = y false then 1 / 2 else 0
+
+private theorem coin_mass (a : Bool) : ∑ b, coin a b = 1 := by
+  simp [Fintype.univ_bool, coin]
+
+private theorem score_bound (i : Bool) :
+    OrderedScore (B := fun _ ↦ Bool) coin [false, true] (support i) (score i) (1 / 4) := by
+  refine ⟨[false], true, [], rfl, by simp [support], by simp [support], by simp [Stable], ?_⟩
+  intro y
+  cases h : y false <;> norm_num [mean, Fintype.univ_bool, score, coin, h]
+
+private theorem product_bound (i : Bool) :
+    (1 : ℝ) / 4 ≤ 1 / 2 * ∏ _j ∈ univ.erase i \ compatible support i, (1 - (1 : ℝ) / 2) := by
+  have h : compatible support i = ∅ := by
+    ext j
+    simp [compatible, support]
+  cases i <;> norm_num [h, Fintype.univ_bool]
+
+theorem check2 (y : Bool → Bool) :
+    1 / 4 ≤ success (B := fun _ ↦ Bool) (compatible support) coin score [false, true] y := by
+  have h := ordered_local_lemma (B := fun _ ↦ Bool) (x := fun _ ↦ 1 / 2)
+    (p := fun _ ↦ 1 / 4) (S := support) (F := score)
+    (by intros; norm_num [coin]) coin_mass (by intros; unfold score; split <;> norm_num)
+    score_bound (by intros; norm_num) (by intros; norm_num) (by intros; norm_num)
+    product_bound y
+  norm_num [Fintype.univ_bool] at h
+  exact h
+
+theorem check3 : ∃ y : Bool → Bool, y true ≠ y false := by
+  obtain ⟨y, hy⟩ := exists_ordered_assignment (B := fun _ ↦ Bool) (x := fun _ ↦ 1 / 2)
+    (p := fun _ ↦ 1 / 4) (S := support) (F := score)
+    (by intros; norm_num [coin]) coin_mass (by intros; unfold score; split <;> norm_num)
+    score_bound (by intros; norm_num) (by intros; norm_num) (by intros; norm_num)
+    product_bound
+  refine ⟨y, fun he ↦ ?_⟩
+  have hc : Clique (compatible support) univ := by
+    simp [Clique, compatible, support]
+  have h := hy univ hc
+  norm_num [Fintype.univ_bool, score, he] at h
+
+end
+
+end Checks.OrderedLemma
+
+namespace Checks.PairCost
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 : (182 : ℚ) / 364^2 = 1 / 728 ∧ (183 : ℚ) / 365^2 < 1 / 728 := by
+  norm_num
+
+theorem check2 (t : ℕ) (ht : 364 ≤ t) :
+    (↑((t + 1) / 2 : ℕ) : ℚ) / (t : ℚ)^2 ≤ 1 / 728 :=
+  pairCost_nonzero_le ht (by omega)
+
+theorem check3 :
+    ∃ (W Z : Finset ℕ) (t : ℕ → ℕ) (c : ℕ → ℚ),
+      W.card = 415 ∧ Z ⊆ W ∧ (∀ p ∈ W, 364 ≤ t p) ∧
+      (∀ p ∈ Z, 2 ∣ t p) ∧ Set.InjOn t ↑Z ∧
+      (∀ p ∈ Z, c p ≤ 1 / (t p : ℚ)) ∧
+      (∀ p ∈ W, p ∉ Z → c p ≤ 1 / 728) ∧
+      667 / 1000 < ∑ p ∈ W, c p := by
+  let W := Ico (182 : ℕ) 597
+  let Z := Ico (182 : ℕ) 364
+  let t := fun p => if p ∈ Z then 2 * p else 364
+  let c := fun p => if p ∈ Z then (1 : ℚ) / (2 * (p : ℚ)) else 1 / 728
+  have hs : Z ⊆ W := by
+    intro p hp
+    obtain ⟨a, b⟩ := mem_Ico.mp hp
+    exact mem_Ico.mpr (by omega)
+  have hW : W.card = 415 := by simp [W, Nat.card_Ico]
+  have ht (p : ℕ) (_ : p ∈ W) : 364 ≤ t p := by
+    by_cases hp : p ∈ Z
+    · have hp' := (mem_Ico.mp hp).1
+      simp only [t, ite_eq_left hp]
+      omega
+    · simp [t, hp]
+  have he (p : ℕ) (hp : p ∈ Z) : 2 ∣ t p := by simp [t, hp]
+  have hi : Set.InjOn t ↑Z := by
+    intro p hp q hq h
+    simp only [t, ite_eq_left (show p ∈ Z from hp), ite_eq_left (show q ∈ Z from hq)] at h
+    omega
+  have hz (p : ℕ) (hp : p ∈ Z) : c p ≤ 1 / (t p : ℚ) := by simp [c, t, hp]
+  have hn (p : ℕ) (_ : p ∈ W) (hp : p ∉ Z) : c p ≤ 1 / 728 := by simp [c, hp]
+  have heq : (∑ p ∈ W, c p) = (415 : ℚ) / 728 +
+      ∑ k ∈ Ico (182 : ℕ) 364, ((1 : ℚ) / (2 * (k : ℚ)) - 1 / 728) := by
+    have hf : W.filter (· ∈ Z) = Z := by
+      ext p
+      exact mem_filter.trans ⟨And.right, fun hp => ⟨hs hp, hp⟩⟩
+    calc
+      _ = ∑ p ∈ W, ((1 : ℚ) / 728 +
+          if p ∈ Z then 1 / (2 * (p : ℚ)) - 1 / 728 else 0) := by
+        refine sum_congr rfl fun p _ => ?_
+        by_cases h : p ∈ Z <;> simp [c, h]
+      _ = _ := by
+        rw [sum_add_distrib, ← sum_filter, hf, sum_const, nsmul_eq_mul, hW,
+          ← mul_div_assoc, mul_one, Nat.cast_ofNat]
+  have hm : 667 / 1000 < ∑ p ∈ W, c p := by
+    rw [heq]
+    linarith only [pairCost_excess_bounds.1]
+  have hc := pairCost_card hs ht he hi hz hn hm
+  exact ⟨W, Z, t, c, le_antisymm hW.le hc, hs, ht, he, hi, hz, hn, hm⟩
+
+theorem check4 :
+    (∑ p ∈ ({364,726,728,730} : Finset ℕ), 1 / (p : ℚ)) ≤ (4 : ℚ) / 728 +
+      ∑ k ∈ Ico (182 : ℕ) 364, ((1 : ℚ) / (2 * (k : ℚ)) - 1 / 728) := by
+  let W : Finset ℕ := {364,726,728,730}
+  have h := pairCost_sum_le (Z := W) (W := W) (t := id) (c := fun p => 1 / (p : ℚ))
+    (Subset.refl W) (by decide) (by decide) (fun _ _ _ _ h => h)
+    (fun _ _ => le_rfl) (fun _ hp h => (h hp).elim)
+  rw [show W.card = 4 by decide, Nat.cast_ofNat] at h
+  exact h
+
+end Checks.PairCost
+
+namespace Checks.PairCover
+
+set_option autoImplicit false
+open Erdos11 Finset
+
+theorem check1 (P : Finset ℕ) (hp : OddPrimes P) (r : ℕ → ℕ)
+    (hc : ∀ i j : ℕ, ∃ p ∈ P, 2^i + 2^j ≡ r p [MOD p^2]) :
+    ∃ W ⊆ P, 415 ≤ W.card ∧
+      ∀ p ∈ W, p.Prime ∧ Odd p ∧ 2 ^ (p-1) ≡ 1 [MOD p^2] :=
+  pair_cover_many_wieferich hp (r := r) fun a => hc a.1 a.2
+
+theorem check2 (P : Finset ℕ) (hp : OddPrimes P) (r : ℕ → ℕ)
+    (h : ∀ W ⊆ P, (∀ p ∈ W, Wieferich p) → W.card ≤ 414) :
+    ∃ i j : ℕ, ∀ p ∈ P, ¬2^i + 2^j ≡ r p [MOD p^2] := by
+  by_contra! hn
+  obtain ⟨W, sub, hw, hb⟩ := pair_cover_many_wieferich hp (r := r) fun a => hn a.1 a.2
+  have := h W sub hb
+  omega
+
+theorem check3 : ((pairHits 364 1093 2).card : ℚ) ≤ 182 := by
+  have hw : Wieferich 1093 := ⟨by norm_num, Nat.odd_iff.mpr (by decide), by decide +kernel⟩
+  have h := pairHits_nonzero_cost (b := 2) (L := 364) hw
+    (by rw [known_square_orders.1]) (by decide)
+  exact h.trans_eq (by norm_num)
+
+theorem check4 (p : ℕ) (hp : p.Prime) (ho : Odd p) (he : 2 ∣ squareOrder p) :
+    (pairHits (squareOrder p) p 0).card = squareOrder p := by
+  have h := pair_zero_card hp ho (dvd_refl (squareOrder p))
+  rw [ite_eq_left he, pow_two (squareOrder p)] at h
+  have h' := Nat.eq_of_mul_eq_mul_right (squareOrder_pos hp ho) h
+  exact h'
+
+end Checks.PairCover
+
+namespace Checks.PairField
+
+open Erdos11
+set_option autoImplicit false
+
+private theorem w1093 : Wieferich 1093 :=
+  ⟨by norm_num, Nat.odd_iff.mpr (by decide), by decide +kernel⟩
+
+private theorem w3511 : Wieferich 3511 :=
+  ⟨by norm_num, Nat.odd_iff.mpr (by decide), by decide +kernel⟩
+
+theorem check1 : orderOf (2 : ZMod 1093) = 364 ∧ orderOf (2 : ZMod 3511) = 1755 :=
+  ⟨(wieferich_prime_order_eq w1093).trans known_square_orders.1,
+    (wieferich_prime_order_eq w3511).trans known_square_orders.2⟩
+
+theorem check2 : IsUnit ((2 : ZMod (1093 ^ 2)) ^ 363 - 2 ^ 364) := by
+  apply wieferich_isUnit_pow_sub_pow w1093
+  rw [known_square_orders.1]
+  decide
+
+theorem check3 : 2 ^ 182 + 2 ^ 0 ≡ 0 [MOD 1093 ^ 2] := by
+  apply (wieferich_hit_isUnit_or_zero w1093 (i := 182) (j := 0) (Nat.ModEq.refl _)).resolve_left
+  rw [ZMod.isUnit_natCast_iff_not_dvd_pow w1093.1 (by decide)]
+  decide +kernel
+
+theorem check4 : IsUnit ((3511 ^ 2 + 2 : ℕ) : ZMod (3511 ^ 2)) := by
+  have hit : 2 ^ 0 + 2 ^ 0 ≡ 3511 ^ 2 + 2 [MOD 3511 ^ 2] := by decide
+  exact (wieferich_hit_isUnit_or_zero w3511 hit).resolve_right (by decide)
+
+theorem check5 (i j : ℕ) : ¬ 2 ^ i + 2 ^ j ≡ 1093 [MOD 1093 ^ 2] := by
+  intro h
+  have hu := (wieferich_hit_isUnit_or_zero w1093 h).resolve_right (by decide)
+  exact (ZMod.isUnit_natCast_iff_not_dvd_pow w1093.1 (by decide)).mp hu dvd_rfl
+
+theorem check6 : 2 ^ 0 + 2 ^ 1 ≡ 3 [MOD 3 ^ 2] ∧
+    ¬ (IsUnit ((3 : ℕ) : ZMod (3 ^ 2)) ∨ 3 ≡ 0 [MOD 3 ^ 2]) := by
+  rw [ZMod.isUnit_natCast_iff_not_dvd_pow (by decide : Nat.Prime 3) (by decide)]
+  decide
+
+theorem check7 (p : ℕ) (hw : Wieferich p) :
+    squareOrder p + 1 ≤ p ∧ ((squareOrder p + 1 : ℕ) : ZMod (p ^ 2)) ≠ 0 := by
+  refine ⟨?_, wieferich_squareOrder_succ_ne_zero hw⟩
+  have hle := wieferich_squareOrder_le hw
+  have hp := hw.1.one_lt
+  omega
+
+end Checks.PairField
+
+namespace Checks.PairGrid
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 : (pairHits 12 3 0).card = 24 ∧ (pairValues 12 3 0).card = 6 := by
+  unfold pairValues pairHits
+  decide +kernel
+
+theorem check2 : (pairValues 6 3 3).card = 6 ∧ (pairValues 6 3 1).card = 3 := by
+  unfold pairValues pairHits
+  decide +kernel
+
+theorem check3 : (pairValues 0 1093 2).card = 0 := by
+  simp [pairValues, pairHits]
+
+theorem check4 : pairHits 1 1093 2 = {(0,0)} := by
+  unfold pairHits
+  decide +kernel
+
+theorem check5 (L : ℕ) : (pairValues L 1093 2).card ≤ 182 := by
+  have hw : Wieferich 1093 := ⟨by norm_num, Nat.odd_iff.mpr (by decide), by decide +kernel⟩
+  have h := pairValues_le_half (r := 2) hw (by decide +kernel) L
+  rw [known_square_orders.1] at h
+  omega
+
+end Checks.PairGrid
+
+namespace Checks.PairObstruction
+
+set_option autoImplicit false
+open Erdos11
+
+theorem check1 (a d : ℕ) (ha : Odd a) (h : d ∈ Set.Icc 1 (10^4143 : ℕ)) :
+    ∃ t k b c : ℕ, Squarefree k ∧ a + d*t = k + 2^b + 2^c := by
+  obtain ⟨t, k, b, c, hk, he⟩ := pair_exists_of_step_le h.1 ha h.2
+  exact ⟨t, k, b, c, hk, he⟩
+
+theorem check2 (a d : ℕ) (ha : Odd a) (hd : 0 < d) (he : Even d) (hb : d ≤ 10^4143) (N : ℕ) :
+    ∃ t : ℕ, N ≤ t ∧ Two (a + d*t) := by
+  obtain ⟨t, ht⟩ := pair_exists_of_step_le hd (ha.add_even (he.mul_right N)) hb
+  exact ⟨N+t, Nat.le_add_right .., by rwa [mul_add, ← add_assoc]⟩
+
+end Checks.PairObstruction
+
+namespace Checks.PairProgression
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 {a d : ℕ} (hd : 0 < d) (ha : Odd a) (h : ∀ t : ℕ, ¬ Two (a + d * t)) :
+    ∃ r : ℕ → ℕ, ∀ i : ℕ, ∃ p : ℕ,
+      p.Prime ∧ Odd p ∧ p ^ 2 ∣ d ∧ 2 ^ i + 1 ≡ r p [MOD p ^ 2] := by
+  obtain ⟨P, hp, hdiv, r, he⟩ := two_progression_cover hd ha h
+  refine ⟨r, fun i => ?_⟩
+  obtain ⟨p, hm, hi⟩ := he (i, 0)
+  exact ⟨p, (hp p hm).1, (hp p hm).2, hdiv p hm, by simpa using hi⟩
+
+private theorem known : Wieferich 1093 ∧ Wieferich 3511 := by
+  constructor <;> exact ⟨by norm_num, Nat.odd_iff.mpr (by decide), by decide +kernel⟩
+
+theorem check2 : 10 ^ 6 < (1093 : ℕ) ^ 2 := by
+  have h := wieferich_step_gt_exact (d := 1093 ^ 2) (W := {1093}) (by decide)
+    (by simpa using known.1) (by simp) (by simp)
+  simpa only [card_singleton, mem_singleton, ite_true,
+    ite_eq_right (by decide : (3511 : ℕ) ≠ 1093)] using h
+
+theorem check3 : 10 ^ 7 < (3511 : ℕ) ^ 2 := by
+  have h := wieferich_step_gt_exact (d := 3511 ^ 2) (W := {3511}) (by decide)
+    (by simpa using known.2) (by simp) (by simp)
+  simpa only [card_singleton, mem_singleton, ite_true,
+    ite_eq_right (by decide : (1093 : ℕ) ≠ 3511)] using h
+
+theorem check4 : 10 ^ 13 < (1093 : ℕ) ^ 2 * 3511 ^ 2 ∧
+    (1093 : ℕ) ^ 2 * 3511 ^ 2 < 10 ^ 14 := by
+  refine ⟨?_, by decide⟩
+  exact wieferich_step_gt_of_card (W := {1093, 3511}) (N := 2) (by decide)
+    (by simpa using known) (by simp) (by decide) (by decide)
+
+theorem check5 {d : ℕ} (hd : 0 < d) {W : Finset ℕ} (hw : ∀ p ∈ W, Wieferich p)
+    (hdiv : ∀ p ∈ W, p ^ 2 ∣ d) (hne : W.Nonempty) (h1 : 1093 ∉ W) (h2 : 3511 ∉ W) :
+    10 ^ (W.card * 10) < d := by
+  simpa [h1, h2] using wieferich_step_gt_exact hd hw hdiv hne
+
+theorem check6 {d : ℕ} (hd : 0 < d) {W : Finset ℕ} (hw : ∀ p ∈ W, Wieferich p)
+    (hdiv : ∀ p ∈ W, p ^ 2 ∣ d) (hc : 2 ≤ W.card) :
+    10 ^ ((W.card - 2) * 10 + 12) < d := by
+  refine lt_of_le_of_lt ?_ (wieferich_step_gt_of_card hd hw hdiv hc le_rfl)
+  apply Nat.pow_le_pow_right (by decide)
+  omega
+
+theorem check7 {d : ℕ} (hd : 0 < d) {W : Finset ℕ} (hw : ∀ p ∈ W, Wieferich p)
+    (hdiv : ∀ p ∈ W, p ^ 2 ∣ d) (hc : 415 ≤ W.card) :
+    10 ^ 4142 < d ∧ 10 ^ 4143 < d := by
+  have h := wieferich_step_gt_of_card hd hw hdiv (by decide) hc
+  rw [show (415 - 2 : ℕ) * 10 + 13 = 4143 by decide] at h
+  exact ⟨wieferich_step_gt_415 hd hw hdiv hc, h⟩
+
+end Checks.PairProgression
+
+namespace Checks.PairZero
+
+set_option autoImplicit false
+open Finset Erdos11
+
+theorem check1 : ∃ k, squareOrder 3 = 2 * k ∧ 0 ≡ 9 + k [MOD 2 * k] :=
+  pair_zero_half_period Nat.prime_three (by decide) (by decide)
+
+theorem check2 {p i : ℕ} (hp : p.Prime) (ho : Odd p) :
+    ¬ 2 ^ i + 2 ^ i ≡ 0 [MOD p ^ 2] := by
+  intro h
+  obtain ⟨k, hk, he⟩ := pair_zero_half_period hp ho h
+  have hd : 2 * k ∣ k := by
+    apply Nat.modEq_zero_iff_dvd.mp
+    exact Nat.ModEq.add_left_cancel' i (by rw [Nat.add_zero]; exact he.symm)
+  have := squareOrder_pos hp ho
+  exact Nat.not_dvd_of_pos_of_lt (by omega) (by omega) hd
+
+theorem check3 {k L : ℕ} (hd : 2 * k ∣ L) :
+    #{a ∈ range L ×ˢ range L | a.1 ≡ a.2 + k [MOD 2 * k]} * (2 * k) ≤ L ^ 2 :=
+  (pair_half_period_card hd).le
+
+theorem check4 : #{a ∈ range 0 ×ˢ range 0 | a.1 ≡ a.2 + 0 [MOD 2 * 0]} * (2 * 0) = 0 ^ 2 :=
+  pair_half_period_card (dvd_zero _)
+
+theorem check5 : #{a ∈ range 12 ×ˢ range 12 | 2 ^ a.1 + 2 ^ a.2 ≡ 0 [MOD 3 ^ 2]} = 24 := by
+  decide +kernel
+
+theorem check6 : #{a ∈ range 728 ×ˢ range 728 | 2 ^ a.1 + 2 ^ a.2 ≡ 0 [MOD 1093 ^ 2]} = 1456 := by
+  have h := pair_zero_card (p := 1093) (L := 728) (by norm_num)
+    (by decide) (by rw [known_square_orders.1]; decide)
+  rw [known_square_orders.1, ite_eq_left (by decide : 2 ∣ 364)] at h
+  exact (show ∀ n : ℕ, n * 364 = 728 ^ 2 → n = 1456 by omega) _ h
+
+theorem check7 (i j : ℕ) : ¬ 2 ^ i + 2 ^ j ≡ 0 [MOD 3511 ^ 2] := by
+  intro h
+  obtain ⟨k, hk, _⟩ := pair_zero_half_period (by norm_num) (by decide) h
+  rw [known_square_orders.2] at hk
+  omega
+
+theorem check8 {p L : ℕ} (hp : p.Prime) (ho : Odd p) (hd : squareOrder p ∣ L) :
+    #{a ∈ range L ×ˢ range L | 2 ^ a.1 + 2 ^ a.2 ≡ 0 [MOD p ^ 2]} * squareOrder p ≤ L ^ 2 := by
+  rw [pair_zero_card hp ho hd]
+  split <;> simp
+
+end Checks.PairZero
+
+namespace Checks.PatternClass
+
+open Erdos11 Finset Filter
+set_option autoImplicit false
+
+theorem check1 (A : Finset ℕ) (a d : ℕ) (hd : 0 < d) (ha : ∀ s ∈ A, worksAt a s) :
+    ∃ᶠ t : ℕ in atTop, ∀ s ∈ A, worksAt (a+d*t) s := by
+  suffices h : LocalPatterns A.card (fun n => n = a) (fun m => ∀ s ∈ A, worksAt m s) from
+    h.frequently rfl hd
+  rintro n rfl P hp
+  refine ⟨A, le_rfl, ?_, fun _ hh => hh⟩
+  intro s hs p ph he
+  obtain ⟨k,hk,eq⟩ := ha s hs
+  rw [eq, Nat.right_modEq_add_iff] at he
+  exact Nat.squarefree_iff_prime_squarefree.mp hk p (hp p ph) (by rwa [← pow_two])
+
+theorem check2 (C : ℕ) (hC : 0 < C) :
+    ∃ I : Finset ℕ, I ⊆ range (2*C) ∧ 2*C ≤ 2*I.card ∧
+      ∀ i ∈ I, ∀ s ∈ (∅ : Finset ℕ), worksAt (0+0*i) s :=
+  pattern_class_many (Y := 2) (by simp) (by simp) (by simpa using hC) (by simp)
+
+end Checks.PatternClass
+
+namespace Checks.Patterns
+
+open Filter Erdos11 Finset
+namespace PatternsCheck
+
+abbrev hit (n s : ℕ) := ∃ m : ℕ, Squarefree m ∧ n = m + s
+abbrev pattern (A B : Finset ℕ) (n : ℕ) :=
+  Odd n ∧ (∀ s ∈ A, hit n s) ∧ ∀ s ∈ B, ¬ hit n s
+abbrev ok (A : Finset ℕ) :=
+  ∀ p : ℕ, Nat.Prime p → ∃ r : ℕ, Odd r ∧ ∀ s ∈ A, ¬ r ≡ s [MOD p^2]
+
+variable (A B : Finset ℕ)
+
+theorem check1 (hd : Disjoint A B) (ha : ok A) (N : ℕ) :
+    let y := 4 * A.card + 2
+    ∃ a d : ℕ, N < a ∧ 0 < d ∧ ∀ C : ℕ, a + d*y < C →
+      ∃ I ⊆ range (y*C), y*C ≤ 2*I.card ∧
+        ∀ i ∈ I, pattern A B (a+d*i) := pattern_many hd ha N
+
+theorem check2 : (∃ᶠ n : ℕ in atTop, pattern A B n) ↔ Disjoint A B ∧ ok A :=
+  shift_pattern_iff A B
+theorem check3 {n : ℕ} (h : pattern A B n) :
+    ∃ᶠ m : ℕ in atTop, pattern A B m := shift_pattern_frequently h
+theorem check4 (g : ℕ → Prop) : ∃ᶠ n : ℕ in atTop,
+    Odd n ∧ ∀ i ∈ A, (hit n (2^i) ↔ g i) := binary_pattern_frequently A g
+theorem check5 (k : ℕ) : ∃ᶠ n : ℕ in atTop, Odd n ∧ hit n 2 ∧ hit n 3 ∧
+    ∀ s ≤ k, hit n s → s = 2 ∨ s = 3 := two_successes (Or.inl ⟨1,rfl⟩) k
+
+theorem check6 : ¬ ∃ᶠ n : ℕ in atTop, pattern {1,3} B n := by
+  intro hf
+  obtain ⟨r,ho,h⟩ := ((shift_pattern_iff {1,3} B).mp hf).2 2 Nat.prime_two
+  have a := h 1 (by simp)
+  have b := h 3 (by simp)
+  simp only [Nat.ModEq, Nat.odd_iff] at a b ho
+  omega
+
+abbrev minima (n J M : ℕ) :=
+  IsLeast {j : ℕ | ∃ m : ℕ, Squarefree m ∧ n = m + 2^j} J ∧
+  IsLeast {k : ℕ | ∃ a b : ℕ, max a b = k ∧ ∃ m : ℕ,
+    Squarefree m ∧ n = m + (2^a + 2^b)} M
+
+theorem check7 (n J M : ℕ) (h : minima n J M) :
+    J = 0 ∨ (J = 1 ∧ M = 0) ∨ (0 < M ∧ M < J) := joint_minima_necessary h
+theorem check8 (J M : ℕ) : (∃ᶠ n : ℕ in atTop, Odd n ∧ minima n J M) ↔
+    J = 0 ∨ (J = 1 ∧ M = 0) ∨ (0 < M ∧ M < J) := joint_minima_iff J M
+theorem check9 (M : ℕ) : ∃ᶠ n : ℕ in atTop, Odd n ∧ minima n 0 M :=
+  (joint_minima_iff 0 M).mpr (Or.inl rfl)
+theorem check10 : ∃ᶠ n : ℕ in atTop, Odd n ∧ minima n 2026 11 :=
+  (joint_minima_iff 2026 11).mpr (by decide)
+theorem check11 : ¬ ∃ᶠ n : ℕ in atTop, Odd n ∧ minima n 2 0 := by
+  rw [show (fun n => Odd n ∧ minima n 2 0) = (fun n => Odd n ∧ jointMinima n 2 0) from rfl,
+    joint_minima_iff]
+  decide
+
+end PatternsCheck
+
+end Checks.Patterns
+
+namespace Checks.Pressure
+
+set_option autoImplicit false
+noncomputable section
+open Finset Erdos11.Ordered
+
+theorem check1 : splitScore (1/8) (fun _ : Unit ↦ 1) (fun _ ↦ 1/8) none = 1 := by
+  norm_num [splitScore]
+
+theorem check2 :
+    splitScore (3/4) (fun i : Bool ↦ if i then 1 else 0)
+      (fun _ ↦ 1/2) none = 0 ∧
+    ∑ p : Bool × Bool, splitScore (3/4) (fun i : Bool ↦ if i then 1 else 0)
+      (fun _ ↦ 1/2) (some p) = 4/3 := by
+  rw [splitScore_overflow]
+  norm_num [splitScore, Fintype.univ_bool]
+
+private def law (_ b : Bool) : ℝ := if b then 1/8 else 7/8
+private def f (_ : Unit) (z : Bool → Bool) : ℝ :=
+  if z true then (if z false then 1 else 1/4) else 0
+private def h (_ : Unit) (z : Bool → Bool) : ℝ :=
+  if z false then 1/8 else 1/32
+private def cost (v : Option (Unit × Unit)) (z : Bool → Bool) : ℝ :=
+  splitScore (1/16) (fun i ↦ f i z) (fun i ↦ h i z) v
+private def bound : Option (Unit × Unit) → ℝ
+  | none => 1/16
+  | some _ => 23/512
+private def support : Option (Unit × Unit) → Finset Bool
+  | none => {true}
+  | some _ => univ
+
+private theorem h_nonneg (i : Unit) (z : Bool → Bool) : 0 ≤ h i z := by
+  unfold h
+  split <;> norm_num
+
+private theorem law_nonneg (a b : Bool) : 0 ≤ law a b := by
+  cases b <;> norm_num [law]
+
+private theorem stable (i : Unit) (k : Bool) (hk : k ∈ [true]) (z : Bool → Bool) (b : Bool) :
+    h i (Function.update z k b) = h i z := by
+  simp at hk
+  simp [h, hk]
+
+private theorem first (i : Unit) (z : Bool → Bool) :
+    mean (B := fun _ ↦ Bool) law (f i) [true] z ≤ h i z := by
+  cases hz : z false <;> norm_num [mean, law, h, f, hz, Fintype.univ_bool]
+
+private theorem ordered (v : Option (Unit × Unit)) :
+    OrderedScore (B := fun _ ↦ Bool) law [false,true] (support v) (cost v) (bound v) := by
+  rcases v with _ | ⟨i,j⟩
+  · exact ordered_light (u := [false]) (t := []) (a := true) rfl
+      (by simp [support]) (by simp [support]) (by norm_num [bound])
+      (fun i ↦ by simp [Stable]) stable first
+  · refine ordered_pair (u := []) (t := [true]) (a := false) (v := [false]) (r := [true])
+      rfl (by simp [support]) (by simp) rfl law_nonneg (by norm_num) stable h_nonneg
+      first i j (by simp [support, Stable]) (by simp [support, Stable]) ?_
+    intro z
+    norm_num [mean, Fintype.univ_bool, h, law, bound]
+
+private theorem hit_nonneg (i : Unit) (z : Bool → Bool) : 0 ≤ f i z := by
+  unfold f
+  split_ifs <;> norm_num
+
+private theorem both (v : Option (Unit × Unit)) : true ∈ support v := by
+  cases v <;> simp [support]
+
+private theorem neighbor (i : Option (Unit × Unit)) :
+    bound i ≤ 1/4 * ∏ _j ∈ univ.erase i \ compatible support i, (1 - (1 : ℝ)/4) := by
+  have he : compatible support i = ∅ := by
+    apply eq_empty_iff_forall_notMem.mpr
+    intro j hj
+    exact disjoint_left.mp (mem_filter.mp hj).2 (both i) (both j)
+  rw [he, sdiff_empty, prod_const, card_erase_of_mem (mem_univ _), card_univ]
+  cases i <;> norm_num [bound, Fintype.card_option, Fintype.card_prod]
+
+theorem check3 : cost none (fun b ↦ b) = 1/4 ∧ cost none (fun _ ↦ true) = 0 := by
+  norm_num [cost, splitScore, f, h]
+
+theorem check4 (y : Bool → Bool) :
+    mean (B := fun _ ↦ Bool) law (cost (some ((),()))) [false,true] y = 23/512 := by
+  norm_num [mean, Fintype.univ_bool, cost, splitScore, f, h, law]
+
+theorem check5 : ∃ y : Bool → Bool, ¬(y false = true ∧ y true = true) := by
+  obtain ⟨y, _, hy⟩ := exists_split_avoidance (B := fun _ ↦ Bool) (I := Unit)
+    (K := Unit) (μ := law) (l := [false,true]) (U := support) (F := cost)
+    (p := bound) (x := fun _ ↦ 1/4) (v := fun _ ↦ id) (a := fun _ ↦ true)
+    (d := fun _ ↦ 1/16) (f := fun _ ↦ f) (h := fun _ ↦ h)
+    law_nonneg (by intro a; norm_num [Fintype.univ_bool, law])
+    (fun j z ↦ splitScore_nonneg (by norm_num) (fun i ↦ hit_nonneg i z) (fun i ↦ h_nonneg i z) j)
+    ordered (by intro i; cases i <;> norm_num [bound]) (by intros; norm_num)
+    (by intros; norm_num) neighbor (fun _ ↦ Function.injective_id) (fun _ ↦ both)
+    (by intros; norm_num) (fun _ ↦ hit_nonneg) (fun _ ↦ h_nonneg) (fun _ _ _ ↦ rfl)
+  refine ⟨y, fun bad ↦ ?_⟩
+  simpa [f, bad.1, bad.2] using hy () ()
+
+end
+
+end Checks.Pressure
+
+namespace Checks.ProgressionBlock
+
+open Finset Erdos11
+set_option autoImplicit false
+
+#check @Erdos11.convolution_power_exists
+#check @Erdos11.cyclic_even_restriction
+#check @Erdos11.unnormalized_even_restriction
+
+theorem progression_block {p n : ℕ} [NeZero p] (hn : 0 < n)
+    (g : ZMod p) (h : ℕ) (Y : Finset (ZMod p)) (k : ℕ) (hk : 0 < k) :
+    (∑ i : ↥Y, ‖∑ t : Fin n, ZMod.stdAddChar (i.val * g^(h+t.val))‖ ^ k)^4 ≤
+      (n:ℝ)^(2*k) *
+      (∑ z : ZMod p, (#{a : (↥Y) × (↥Y) | a.1.val - a.2.val = z} : ℝ) ^ 2) *
+      ∑ j : ZMod p, ‖∑ t : Fin n, ZMod.stdAddChar (j * g^(h+t.val))‖ ^ (2*k) := by
+  let f : Fin n → ZMod p := fun t ↦ g^(h+t.val)
+  let μ : ZMod p → ℝ := fun x ↦ multiplicityOf f x / n
+  have hn' : (n:ℝ) ≠ 0 := by positivity
+  have hp : ∀ x, 0 ≤ μ x := by intro x; dsimp only [μ, multiplicityOf]; positivity
+  have hm : ∑ x, μ x = 1 := by
+    have hv : ∑ x, multiplicityOf f x = (n:ℝ) := by
+      simpa using multiplicity_sum f (fun _ ↦ 1)
+    simp only [μ, ← sum_div, hv, div_self hn']
+  have hs (x : ZMod p) : (n:ℝ) * μ x = multiplicityOf f x :=
+    mul_div_cancel₀ _ hn'
+  have hφ (j : ZMod p) : (n:ℝ) * ‖cyclicSum μ j‖ =
+      ‖∑ t : Fin n, ZMod.stdAddChar (j * f t)‖ := by
+    have he : ((n:ℝ):ℂ) * cyclicSum μ j = ∑ t : Fin n, ZMod.stdAddChar (j * f t) := by
+      rw [← sum_fiberwise' univ f (fun x ↦ ZMod.stdAddChar (j*x)), cyclicSum, mul_sum]
+      refine sum_congr rfl fun x _ ↦ ?_
+      rw [← mul_assoc, ← Complex.ofReal_mul, hs, sum_const, nsmul_eq_mul]
+      simp [multiplicityOf]
+    rw [← he, norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (Nat.cast_nonneg n)]
+  have he := unnormalized_even_restriction μ hp hm (fun i : ↥Y ↦ i.val) k hk n
+  simp only [hφ] at he
+  exact he
+
+end Checks.ProgressionBlock
+
+namespace Checks.Refined
+
+open Filter Erdos11
+
+namespace RefinedAudit
+
+def simultaneousCost (n : ℕ) : Set ℕ :=
+  {c | ∃ a b : ℕ, 1 ≤ a ∧ a < b ∧ c = 2^a + 2^b ∧
+    ¬ worksAt n (2^a + 2^b + 2^a) ∧ ¬ worksAt n (2^a + 2^b + 2^b)}
+
+private theorem deny {n a b : ℕ} (h : repeatHit n a b) :
+    ¬ worksAt n (2^a + 2^b + 2^a) := by
+  rcases h with h|h|h
+  all_goals
+    rintro ⟨k,hk,rfl⟩
+  · exact Nat.squarefree_iff_prime_squarefree.mp hk 3 (by decide)
+      (Nat.add_modEq_right_iff.mp h)
+  · exact Nat.squarefree_iff_prime_squarefree.mp hk 5 (by decide)
+      (Nat.add_modEq_right_iff.mp h)
+  · exact Nat.squarefree_iff_prime_squarefree.mp hk 11 (by decide)
+      (Nat.add_modEq_right_iff.mp h)
+
+private theorem flipped {n a b : ℕ} (h : repeatHit n b a) :
+    ¬ worksAt n (2^a + 2^b + 2^b) := by
+  rw [add_comm ((2:ℕ)^a)]
+  exact deny h
+
+theorem exact_away :
+    ∃ᶠ n : ℕ in atTop, Odd n ∧ ¬ 5445 ∣ n ∧ IsLeast (simultaneousCost n) (2^41+2^31) := by
+  apply repeated_window_sharp_away.mono
+  rintro n ⟨ho,hd,hl⟩
+  obtain ⟨a,b,ha,hab,hb,hs,hu,hv⟩ := pair_choice_away n hd
+  have ht : (2:ℕ)^41 + 2^31 ≤ 2^a + 2^b := by
+    exact le_of_not_gt fun h => (hl a b ha hab (.inr h)).elim (deny hu) (flipped hv)
+  refine ⟨ho,hd,⟨a,b,ha,hab,le_antisymm ht hs,deny hu,flipped hv⟩,?_⟩
+  rintro w ⟨i,j,hi,hj,rfl,fi,fj⟩
+  exact le_of_not_gt fun h => (hl i j hi hj (.inr h)).elim fi fj
+
+theorem exact_global :
+    ∃ᶠ n : ℕ in atTop, Odd n ∧ 5445 ∣ n ∧ IsLeast (simultaneousCost n) (2^57+2) := by
+  apply repeated_window_sharp.mono
+  rintro n ⟨ho,hl⟩
+  have hd : 5445 ∣ n := by
+    by_contra h
+    obtain ⟨a,b,ha,hab,hb,_,hu,hv⟩ := pair_choice_away n h
+    exact (hl a b ha hab (.inl (by omega))).elim (deny hu) (flipped hv)
+  have hu : repeatHit n 1 57 := by right; right; omega
+  have hv : repeatHit n 57 1 := by left; omega
+  refine ⟨ho,hd,⟨1,57,by decide,by decide,by decide,deny hu,flipped hv⟩,?_⟩
+  rintro w ⟨i,j,hi,hj,rfl,fi,fj⟩
+  exact le_of_not_gt fun h => (hl i j hi hj (.inr h)).elim fi fj
+
+end RefinedAudit
+
+end Checks.Refined
+
+namespace Checks.ResidueGrid
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 (f : ∀ m, ZMod m → ZMod m) :
+    residuePairMean (m := 24) (residueGraphCount (Icc 1 4) f) = 25 / 12 ∧
+      residuePairMean (m := 24) (fun p ↦ residueGraphCount (Icc 1 4) f p ^ 2) ≤ 16 := by
+  have h : ∀ m ∈ Icc 1 4, m ∣ 24 := by decide
+  constructor
+  · rw [residueGraphCount_mean _ h]
+    norm_num [show Icc 1 (4 : ℕ) = {1,2,3,4} by decide]
+  · have ht := residueGraphCount_secondMoment 4 h f
+    norm_num at ht
+    exact ht
+
+theorem check2 (f : ∀ m, ZMod m → ZMod m) :
+    residuePairMean (m := 24) (fun p ↦ residueGraphCount {4,6} f p ^ 2) ≤ 7 / 3 := by
+  have h : ∀ m ∈ ({4,6} : Finset ℕ), m ∣ 24 := by decide
+  have ht := residueSum_secondMoment_grid _ h (fun m ↦ residueGraph (f m)) 1
+    (by intro m _ p; unfold residueGraph; split <;> simp)
+    (by intro m _ _; rw [residuePairMean_graph])
+  norm_num [show Nat.gcd 4 6 = 2 by decide, show Nat.gcd 6 4 = 2 by decide] at ht
+  exact ht
+
+theorem check3 {L : ℕ} [NeZero L] (M : ℕ) (hL : ∀ m ∈ Icc 1 M, m ∣ L)
+    (f g : ∀ m, ZMod m → ZMod m) :
+    residuePairMean (m := L) (fun p ↦
+      (residueGraphCount (Icc 1 M) f p + residueGraphCount (Icc 1 M) g p)^2) ≤
+      16 * (M : ℝ) := by
+  let F (m : ℕ) (p : ZMod m × ZMod m) := residueGraph (f m) p + residueGraph (g m) p
+  have hp (m : ℕ) (p : ZMod m × ZMod m) : 0 ≤ F m p := by
+    unfold F residueGraph
+    split <;> split <;> norm_num
+  have hm (m : ℕ) [NeZero m] : residuePairMean (F m) ≤ 2 / (m : ℝ) := by
+    unfold residuePairMean F
+    rw [sum_add_distrib, add_div]
+    change residuePairMean (residueGraph (f m)) + residuePairMean (residueGraph (g m)) ≤ _
+    rw [residuePairMean_graph, residuePairMean_graph, ← add_div, one_add_one_eq_two]
+  have h := residueSum_secondMoment M hL F 2 (fun m _ ↦ hp m) (fun m _ _ ↦ hm m)
+  rw [show 4 * (M : ℝ) * 2^2 = 16 * M by ring] at h
+  simpa only [residueGraphCount, residueSum, F, sum_add_distrib] using h
+
+theorem check4 {L : ℕ} [NeZero L] (f : ∀ m, ZMod m → ZMod m) :
+    residuePairMean (m := L) (fun p ↦ residueGraphCount (Icc 1 0) f p ^ 2) = 0 := by
+  simp [residuePairMean, residueGraphCount, residueSum]
+
+end Checks.ResidueGrid
+
+namespace Checks.ResidueOverlap
+
+open Erdos11 Finset
+
+theorem check1 (q : ZMod 24 × ZMod 24) (h₄ : 4 ∣ 24) (h₆ : 6 ∣ 24) :
+    residuePairMean (fun p ↦
+      if residuePair h₄ p = residuePair h₄ q ∧ residuePair h₆ p = residuePair h₆ q
+        then 1 else 0) = 4 * (1 / 16) * (1 / 36) := by
+  rw [residuePairMean_point]
+  norm_num [show Nat.lcm 4 6 = 12 by decide]
+
+theorem check2 (a b : ZMod 4) (c d : ZMod 6) (h₄ : 4 ∣ 24) (h₆ : 6 ∣ 24) :
+    residuePairMean (fun p ↦ residueRectangle {a} {b} (residuePair h₄ p) *
+      residueRectangle {c} {d} (residuePair h₆ p)) ≤ 1 / 144 := by
+  have h := residueRectangle_overlap h₄ h₆ {a} {b} {c} {d}
+  norm_num [show Nat.gcd 4 6 = 2 by decide] at h
+  exact h
+
+theorem check3 (f : ZMod 4 → ZMod 4) (b : ZMod 6) (h₄ : 4 ∣ 24) (h₆ : 6 ∣ 24) :
+    residuePairMean (fun p ↦ residueGraph f (residuePair h₄ p) *
+      residueGraph (fun _ ↦ b) (residuePair h₆ p)) ≤ 1 / 6 := by
+  have h := residueGraph_overlap h₄ h₆ f (fun _ ↦ b)
+  norm_num [show Nat.gcd 4 6 = 2 by decide] at h
+  exact h
+
+theorem check4 {m n L : ℕ} [NeZero m] [NeZero n] [NeZero L]
+    (hm : m ∣ L) (hn : n ∣ L) (hc : Nat.Coprime m n)
+    (F : ZMod m × ZMod m → ℝ) (G : ZMod n × ZMod n → ℝ)
+    (hF : ∀ x, 0 ≤ F x) (hG : ∀ x, 0 ≤ G x) :
+    residuePairMean (fun p ↦ F (residuePair hm p) * G (residuePair hn p)) ≤
+      residuePairMean F * residuePairMean G := by
+  simpa only [hc.gcd_eq_one, Nat.cast_one, one_pow, one_mul] using
+    residuePairMean_overlap hm hn F G hF hG
+
+theorem check5 {ι : Type*} [Fintype ι] {L : ℕ} [NeZero L]
+    (r : ι → ℕ) [∀ i, NeZero (r i)] (h : ∀ i, r i ∣ L)
+    (f : ∀ i, ZMod (r i) → ZMod (r i)) :
+    residuePairMean (fun p ↦ ∏ i, residueGraph (f i) (residuePair (h i) p)) ≤
+      ((∏ i, (r i : ℝ)) / (↑(univ.lcm r) : ℝ))^2 * ∏ i, (1 : ℝ) / r i := by
+  simpa only [residuePairMean_graph] using
+    residuePairMean_prod r h (fun i ↦ residueGraph (f i))
+      (by intro i p; unfold residueGraph; split <;> simp)
+
+end Checks.ResidueOverlap
+
+namespace Checks.Restriction
+
+open Erdos11 Finset
+set_option autoImplicit false
+
+theorem check1 {N : ℕ} [NeZero N] (μ : ZMod N → ℝ) (hp : ∀ x, 0 ≤ μ x)
+    (hm : ∑ x, μ x = 1) (n : ℕ) (X : Finset (ZMod N)) :
+    (∑ i : ↥X, ((n:ℝ) * ‖cyclicSum μ i.val‖)^6)^4 ≤
+    (n:ℝ)^12 * spectrumEnergy (fun i : ↥X ↦ i.val) *
+      ∑ j, ((n:ℝ) * ‖cyclicSum μ j‖)^12 :=
+  unnormalized_even_restriction μ hp hm (fun i : ↥X ↦ i.val) 6 (by decide) n
+
+end Checks.Restriction
+
+namespace Checks.Run
+
+open Erdos11 Filter
+namespace RunCheck
+
+abbrev works (n j : ℕ) := ∃ m : ℕ, Squarefree m ∧ n = m + 2^j
+abbrev good (n r : ℕ) := (∀ j < r, ¬ works n j) ∧ ∀ j, r ≤ j → j < 2*r → works n j
+
+theorem check1 (r : ℕ) : ∃ᶠ n : ℕ in atTop, Odd n ∧ good n r := paired_run_frequently r
+theorem check2 {r n p : ℕ} (h : good n r) (hp : p.Prime) (i j : Fin r)
+    (hi : 2^i.val ≡ n [MOD p^2]) (hj : 2^j.val ≡ n [MOD p^2]) : i = j :=
+  run_no_repeat h hp hi hj
+theorem check3 {r n : ℕ} (h : good n r) : ∃ f : Fin r → ℕ, Function.Injective f ∧
+    ∀ i : Fin r, Nat.Prime (f i) ∧ 2^i.val ≡ n [MOD (f i)^2] := run_distinct_primes h
+theorem check4 {a d r : ℕ} (hd : 0 < d) (h : ∀ t : ℕ, ∀ j < r, ¬ works (a+d*t) j)
+    (hk : ∃ t : ℕ, ∀ j, r ≤ j → j < 2*r → works (a+d*t) j) :
+    (r+1).factorial^2 ≤ d := run_step hd h hk
+theorem check5 (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime) :
+    (P.card+1).factorial ≤ ∏ p ∈ P, p := factorial_prime_product P hp
+theorem check6 : ∃ᶠ n : ℕ in atTop, Odd n ∧ good n 0 := paired_run_frequently 0
+theorem check7 {a d : ℕ} (hd : 0 < d) (h : ∀ t : ℕ, ¬ works (a+d*t) 0)
+    (hk : works a 1) : 4 ≤ d := by
+  have bound := run_step (a := a) (d := d) (r := 1) hd
+    (fun t j hj => by rw [show j = 0 by omega]; exact h t)
+    ⟨0,fun j h1 h2 => by simpa [show j = 1 by omega,worksAt,works] using hk⟩
+  exact bound
+
+end RunCheck
+
+end Checks.Run
+
+namespace Checks.Saturation
+
+open Erdos11
+
+variable (p q k L : ℕ) (P : Finset ℕ) (c r : ℕ → ℕ)
+noncomputable abbrev m (p : ℕ) := orderOf (2 : ZMod (p^2))
+abbrev oddprimes (P : Finset ℕ) := ∀ p ∈ P, Nat.Prime p ∧ Odd p
+abbrev wf (p : ℕ) := p.Prime ∧ Odd p ∧ 2^(p-1) ≡ 1 [MOD p^2]
+abbrev topPrime (p q : ℕ) :=
+  q.Prime ∧ q ∣ m p ∧ ∀ d : ℕ, d.Prime → d ∣ m p → d ≤ q
+abbrev classes (P : Finset ℕ) (c : ℕ → ℕ) :=
+  ∀ j : ℕ, ∃ p ∈ P, j ≡ c p [MOD m p]
+abbrev minimalClasses (P : Finset ℕ) (c : ℕ → ℕ) :=
+  classes P c ∧ ∀ T ⊂ P, ¬ classes T c
+noncomputable abbrev high (P : Finset ℕ) (q k : ℕ) :=
+  P.filter fun p => k < (m p).factorization q
+abbrev pairs (P : Finset ℕ) (r : ℕ → ℕ) :=
+  ∀ i j : ℕ, ∃ p ∈ P, 2^i + 2^j ≡ r p [MOD p^2]
+abbrev cluster (P : Finset ℕ) :=
+  ∃ q : ℕ, q.Prime ∧ ∃ W ⊆ P, max 2 (q-1) ≤ W.card ∧
+    ∀ w ∈ W, wf w ∧ topPrime w q ∧ q < w ∧ q ∣ w-1
+abbrev further (P : Finset ℕ) :=
+  ∃ q : ℕ, q.Prime ∧ ∃ W ⊆ P, 2 ≤ W.card ∧
+    (if q = 13 then 10 else q-1) ≤ W.card ∧
+    ∀ w ∈ W, wf w ∧ w ≠ 1093 ∧ w ≠ 3511 ∧ topPrime w q
+
+theorem check1 (hp : p.Prime) (ho : Odd p) : m p ∣ p * (p-1) := squareOrder_dvd hp ho
+theorem check2 (hp : p.Prime) (ho : Odd p) : 0 < m p := squareOrder_pos hp ho
+theorem check3 (hp : p.Prime) (ho : Odd p) : orderOf (2 : ZMod p) ∣ p-1 := prime_order_dvd hp ho
+theorem check4 (hp : p.Prime) (ho : Odd p) : wf p ↔ ¬ p ∣ m p := wieferich_iff hp ho
+theorem check5 (hp : p.Prime) (ho : Odd p) (hw : ¬ wf p) :
+    p * orderOf (2 : ZMod p) ∣ m p := ordinary_order_dvd hp ho hw
+theorem check6 (hc : classes P c) : ∃ S ⊆ P, S.Nonempty ∧ minimalClasses S c :=
+  minimal_exponent_subcover hc
+theorem check7 (hp : oddprimes P) (hc : minimalClasses P c) (hq : q.Prime)
+    (hs : (high P q k).Nonempty) :
+    q^(L-k) ≤ ∑ p ∈ high P q k, q^(L-(m p).factorization q) :=
+  weighted_saturation hp hc hq hs L
+theorem check8 (hp : oddprimes P) (hc : minimalClasses P c) (hq : q.Prime)
+    (hs : (high P q k).Nonempty) : q ≤ (high P q k).card :=
+  slice_saturation hp hc hq hs
+theorem check9 (hp : oddprimes P) (hc : minimalClasses P c) (hq : q.Prime)
+    (hs : ∃ p ∈ P, q ∣ m p) : q ≤ (P.filter fun p => q ∣ m p).card :=
+  prime_saturation hp hc hq hs
+theorem check10 (hp : oddprimes P) (hc : classes P c) : cluster P := cover_wieferich_cluster hp hc
+theorem check11 (hp : oddprimes P) (hc : pairs P r) : ∃ c, classes P c :=
+  exponent_cover_of_two_cover hp (r := r) (fun ij => hc ij.1 ij.2)
+theorem check12 (hp : oddprimes P) (hc : pairs P r) : cluster P :=
+  two_cover_wieferich_cluster hp (r := r) (fun ij => hc ij.1 ij.2)
+theorem check13 : m 1093 = 364 ∧ m 3511 = 1755 := known_square_orders
+theorem check14 (hp : oddprimes P) (hc : classes P c) : further P := cover_new_wieferich hp hc
+theorem check15 (hp : oddprimes P) (hc : pairs P r) : further P :=
+  two_cover_new_wieferich hp (r := r) (fun ij => hc ij.1 ij.2)
+
+theorem check16 (hp : oddprimes P) (hn : ∀ w ∈ P, wf w → w = 1093 ∨ w = 3511) : ¬ classes P c := by
+  intro hc
+  obtain ⟨_, _, W, hsub, hsize, _, h⟩ := cover_new_wieferich hp hc
+  obtain ⟨w, hw⟩ := Finset.card_pos.mp (show 0 < W.card by omega)
+  obtain ⟨hf, h1, h2, _⟩ := h w hw
+  exact (hn w (hsub hw) hf).elim h1 h2
+
+end Checks.Saturation
+
+namespace Checks.SignedLift
+
+set_option autoImplicit false
+open Finset Erdos11
+
+theorem check1 {G : Type*} [Fintype G] [AddCommGroup G] (D : G → ℝ) (x : G) :
+    diffWeight (fun v ↦ ∑ a, D a * D (v-a)) x =
+    ∑ z, diffWeight D z * diffWeight D (x-z) :=
+  signedPairWeight_diff false D x
+
+theorem check2 {G : Type*} [Fintype G] [AddCommGroup G] (D : G → ℝ) (x : G) :
+    diffWeight (diffWeight D) x = ∑ z, diffWeight D z * diffWeight D (x-z) :=
+  signedPairWeight_diff true D x
+
+theorem check3 {G : Type*} [Fintype G] [AddCommGroup G] [DecidableEq G]
+    (D H : G → ℝ) (hd : ∀ a, 0 ≤ D a) (hdh : ∀ a, D a ≤ H a) :
+    (∑ a, D a ^ 2) ^ 2 ≤ quadWeight H 0 := by
+  let p := fun v : G ↦ if v = 0 then (1 : ℝ) else 0
+  have hp (v : G) : 0 ≤ p v := by unfold p; split <;> norm_num
+  have hlev (v : G) : (∑ a, D a ^ 2) * p v ≤ signedPairWeight true D v := by
+    by_cases hv : v = 0
+    · simp [p, hv, signedPairWeight, sq]
+    · simp only [p, ite_eq_right hv, mul_zero]
+      exact sum_nonneg fun a _ ↦ mul_nonneg (hd a) (hd _)
+  obtain ⟨hl, he, hu⟩ := signed_pair_lift true D H p _ hd hdh hp
+    (sum_nonneg fun _ _ ↦ sq_nonneg _) hlev 0
+  have h0 : diffWeight p 0 = 1 := by simp [diffWeight, p]
+  rw [h0, mul_one] at hl
+  exact hl.trans (he.le.trans hu)
+
+theorem check4 {G : Type*} [Fintype G] [AddCommGroup G] [DecidableEq G]
+    (neg : Bool) (D H P : Finset G) (h : ℕ) (hdh : D ⊆ H)
+    (hlev : ∀ v ∈ P, h ≤ #{a ∈ D | (if neg then a-v else v-a) ∈ D}) :
+    let w : G → ℝ := fun a ↦ if a ∈ H then 1 else 0
+    ((h : ℝ)^2 * ∑ s, ∑ t, sharedWeight P w s t ^ 2) ^ 3 ≤
+    (∑ x, diffWeight w x ^ 3) ^ 2 * ∑ x, quadWeight w x ^ 3 := by
+  intro w
+  let d := fun a ↦ if a ∈ D then (1 : ℝ) else 0
+  apply signed_sharedWeight_cube neg d w P h
+  · intro a
+    unfold d
+    split <;> norm_num
+  · intro a
+    by_cases ha : a ∈ D
+    · simp [w, d, ha, hdh ha]
+    · unfold d w
+      split_ifs <;> norm_num
+  · positivity
+  · intro v hv
+    simpa only [d, signedPairWeight, ite_mul, one_mul, zero_mul, sum_ite_mem,
+      univ_inter, sum_boole] using
+      (Nat.cast_le.mpr (hlev v hv) :
+        (h : ℝ) ≤ (#{a ∈ D | (if neg then a-v else v-a) ∈ D} : ℝ))
+
+theorem check5 (c : ℝ) (hc : 0 ≤ c) (hc' : c ≤ 1/108) :
+    let a := 1/144 - 11*c/4
+    let δ := a + 2*c
+    let m := 5/3 - δ
+    let E := 13/3 + δ + 4*a + 12*c
+    let q := 52/9 - δ/3
+    (16/9 + 2*m - 5*δ/3 - 2*a - 8*c = (E+q)/2) ∧ 1/144 - 11*c/4 ≤ a := by
+  intro a δ m E q
+  let μ := 13/9 + δ/3
+  let u := 2 - m
+  constructor
+  · unfold q E m δ a
+    ring
+  apply signed_family_from_triangle a c δ 0 μ m u 0 0 c E q
+  · unfold δ a
+    linarith
+  · unfold δ
+    ring
+  · exact le_rfl
+  · intro _
+    have h := le_max_right ((15 : ℝ)/2) ((11 + 3*μ - 3*δ)/2)
+    unfold μ at *
+    linarith only [h]
+  · unfold u
+    ring
+  · unfold μ u m
+    exact le_of_eq (by ring)
+  · exact le_rfl
+  · exact le_rfl
+  · exact hc
+  · simp
+  · apply le_max_of_le_left
+    simp [E]
+  · apply le_max_of_le_left
+    unfold q μ
+    exact le_of_eq (by ring)
+  · unfold q E u m δ a
+    exact le_of_eq (by ring)
+
+theorem check6 :
+    (13/3 + 4*(1/18 + 1/18) : ℝ) < 89/18 ∧ (1/144 : ℝ) ≤ 1/18 := by
+  constructor
+  · norm_num
+  have h := signed_family_exponents (1/18) 0 0 (1/18) (133/72) 0 0 0 (89/18) (52/9)
+    (by norm_num) (by norm_num) le_rfl le_rfl le_rfl (by norm_num) (by norm_num)
+    (le_max_of_le_right (by norm_num)) (by norm_num) (by norm_num)
+  simpa using h
+
+theorem check7 (a δ m E q : ℝ) (ha : δ ≤ a) (hm : 5/3 - δ ≤ m)
+    (hE : E ≤ max (13/3 + δ + 4*a) (11/12 + δ/2 + 3*a + 2*m))
+    (hq : q ≤ 52/9 - δ/3)
+    (hrev : 16/9 + 2*m - 5*δ/3 - 2*a ≤ (E+q)/2) :
+    1/144 ≤ a := by
+  have h := signed_family_exponents a 0 δ (a - δ) m 0 0 0 E q
+    (by ring) (sub_nonneg.mpr ha) le_rfl le_rfl le_rfl (by norm_num)
+    (by simpa using hm)
+    (hE.trans (max_le_max (by linarith only [ha]) (by linarith only [ha]))) hq
+    (by simpa using hrev)
+  simpa using h
+
+end Checks.SignedLift
+
+namespace Checks.Slots
+
+open Finset Erdos11
+open scoped Classical
+
+namespace SlotsCheck
+
+theorem labels {k : ℕ} (P : Finset ℕ) (r : ℕ → ℕ)
+    (hp : ∀ p ∈ P, Nat.Prime p ∧ Odd p)
+    (hc : ∀ u : Fin (k+1) → ℕ, ∃ p ∈ P, (∑ i, 2^(u i)) ≡ r p [MOD p^2])
+    (hi : ∀ p ∈ P, ∃ u : Fin (k+1) → ℕ,
+      ∀ t ∈ P, (∑ i, 2^(u i)) ≡ r t [MOD t^2] → t = p) :
+    (∑ p ∈ P with ¬(2^(p-1) ≡ 1 [MOD p^2]), (p-2)) <
+      (P.filter fun p => 2^(p-1) ≡ 1 [MOD p^2]).card := by
+  have hmin : minimalTupleCover (k+1) P r := by
+    refine ⟨hc,fun p h h' => ?_⟩
+    obtain ⟨u,hu⟩ := hi p h
+    obtain ⟨q,hq,he⟩ := h' u
+    exact (mem_erase.mp hq).1 (hu q (mem_erase.mp hq).2 he)
+  have hw : ∀ p ∈ P, Wieferich p ↔ 2^(p-1) ≡ 1 [MOD p^2] :=
+    fun p h => ⟨fun e => e.2.2, fun e => ⟨(hp p h).1,(hp p h).2,e⟩⟩
+  have h₁ : (P.filter fun p => ¬Wieferich p) =
+      (P.filter fun p => ¬(2^(p-1) ≡ 1 [MOD p^2])) :=
+    filter_congr fun p h => not_congr (hw p h)
+  have h₂ : P.filter Wieferich = (P.filter fun p => 2^(p-1) ≡ 1 [MOD p^2]) :=
+    filter_congr hw
+  rw [← h₁,← h₂]
+  exact tuple_ordinary_budget hp hmin
+
+theorem two_sites {P : Finset ℕ} {c : ℕ → ℕ} (hp : OddPrimes P)
+    (hc : MinimalExponentCover P c) (q r : ℕ) (hq : q.Prime) (hr : r.Prime)
+    (hd : q ≠ r)
+    (hu : ∃ p ∈ P, q ∣ orderOf (2 : ZMod (p^2)))
+    (hv : ∃ p ∈ P, r ∣ orderOf (2 : ZMod (p^2))) :
+    q+r ≤ P.card+1 := by
+  have hn : (q,0) ≠ (r,0) := fun h => hd (congrArg Prod.fst h)
+  have hm := simultaneous_saturation hp hc {(q,0),(r,0)}
+    ⟨(q,0),mem_insert_self ..⟩ (by
+      intro z h
+      simp only [mem_insert,mem_singleton] at h
+      rcases h with rfl|rfl
+      · simpa only [Nat.zero_add,pow_one,squareOrder] using And.intro hq hu
+      · simpa only [Nat.zero_add,pow_one,squareOrder] using And.intro hr hv)
+  have hlt := hm.trans_le (card_le_card (filter_subset ..))
+  rw [sum_insert (by simpa using hn : (q,0) ∉ ({(r,0)} : Finset (ℕ × ℕ))),
+    sum_singleton] at hlt
+  dsimp at hlt
+  omega
+
+end SlotsCheck
+
+end Checks.Slots
+
+namespace Checks.Spectrum
+
+open Finset Erdos11
+set_option autoImplicit false
+
+theorem check1 {N : ℕ} [NeZero N] (x : ZMod N) :
+    spectrumEnergy (fun _ : Bool ↦ x) = 16 := by
+  unfold spectrumEnergy
+  rw [sum_eq_single (0 : ZMod N)]
+  · norm_num [multiplicityOf, Fintype.card_prod]
+  · intro y _ hy
+    simp [multiplicityOf, Ne.symm hy]
+  · simp
+
+theorem check2 {N : ℕ} [NeZero N] (μ : ZMod N → ℝ)
+    (hp : ∀ x, 0 ≤ μ x) (hm : ∑ x, μ x = 1)
+    (X : Finset (ZMod N)) (r C : ℝ) (hr : 0 ≤ r)
+    (hc : ∑ j, ‖cyclicSum μ j‖ ^ 6 ≤ N*C)
+    (hs : ∀ i ∈ X, r ≤ ‖cyclicSum μ i‖) :
+    ((X.card : ℝ) * r^3)^4 ≤
+      (∑ z : ZMod N, (#{a : (↥X) × (↥X) | a.1.val - a.2.val = z} : ℝ) ^ 2) *
+        (N*C) := by
+  have h := spectrum_level_bound μ hp hm (fun i : ↥X ↦ i.val) r hr (fun i ↦ hs _ i.property)
+  rw [Fintype.card_coe] at h
+  exact h.trans (mul_le_mul_of_nonneg_left hc (sum_nonneg fun _ _ ↦ sq_nonneg _))
+
+end Checks.Spectrum
+
+namespace Checks.Support
+
+open Finset Erdos11
+namespace IndependentSupportCheck
+
+variable {k p B t a : ℕ} {P Q : Finset ℕ} {r c : ℕ → ℕ}
+noncomputable def period (p : ℕ) := orderOf (2 : ZMod (p^2))
+noncomputable def per (Q : Finset ℕ) := Q.lcm period
+def good (Q : Finset ℕ) := ∀ p ∈ Q, Nat.Prime p ∧ Odd p
+def covers (m : ℕ) (P : Finset ℕ) (r : ℕ → ℕ) :=
+  ∀ e : Fin m → ℕ, ∃ p ∈ P, (∑ i, 2 ^ e i) ≡ r p [MOD p ^ 2]
+def tight (m : ℕ) (P : Finset ℕ) (r : ℕ → ℕ) :=
+  covers m P r ∧ ∀ p ∈ P, ¬covers m (P.erase p) r
+def row (Q : Finset ℕ) (c : ℕ → ℕ) (j : ℕ) := ∃ p ∈ Q, j ≡ c p [MOD period p]
+
+noncomputable def holes (Q : Finset ℕ) (c : ℕ → ℕ) : ℚ :=
+  (((range (per Q) \ Q.biUnion (fun p =>
+    (range (per Q)).filter (fun j => j ≡ c p [MOD period p]))).card : ℚ) / per Q)
+
+def threshold (B : ℕ) :=
+  ∀ T : ℕ, B < T → ∀ Q : Finset ℕ, good Q → (∀ p ∈ Q, period p ≤ T) →
+    ∀ c, 0 < holes Q c → 1 / (T : ℚ) < holes Q c
+
+theorem check1 (hp : 0 < period p) (hd : period p ∣ t) :
+    (((range t).filter (fun i => i ≡ a [MOD period p])).card : ℚ) ≤
+      (t : ℚ) * (1 / period p) := hitClass_bound hp a hd
+theorem check2 (hp : p.Prime) (ho : Odd p) (hq : good Q) (hn : ¬∀ i, row Q c i)
+    (h : ∀ i : ℕ, row Q c i ∨ i ≡ a [MOD period p]) :
+    period p ∣ per Q ∧ 0 < holes Q c ∧ holes Q c ≤ 1 / (period p : ℚ) :=
+  completes_gap hp ho hq hn h
+theorem check3 (hp : good P) (hm : p ∈ P) (h : covers (k+1) P r)
+    (hn : ¬covers (k+1) (P.erase p) r) :
+    ∃ Q ⊆ P.erase p, ∃ c : ℕ → ℕ, period p ∣ per Q ∧
+      0 < holes Q c ∧ holes Q c ≤ 1 / (period p : ℚ) :=
+  indispensable_gap hp hm h hn
+theorem check4 (hb : threshold B) (hp : good P) (hc : tight (k+1) P r) :
+    ∀ p ∈ P, period p ≤ B := max_order_of_threshold hb hp hc
+theorem check5 (hb : threshold B) :
+    ∃ S : Finset ℕ, good S ∧
+      ∀ k : ℕ, ∀ P : Finset ℕ, ∀ r, good P → tight (k+1) P r → P ⊆ S :=
+  finite_support_of_threshold hb
+theorem check6 (h : covers k P r) : ∃ Q ⊆ P, tight k Q r := minimal_subcover h
+theorem check7 (h : k ≤ a) (h' : a + 2 ≤ 2^(k+1)) :
+    ∃ e : Fin k → ℕ, (∑ i, 2 ^ e i) = a := powerSum_interval k a h h'
+theorem check8 (hp : good P) (h : covers k P r) : 2^(k+1) ≤ (∏ p ∈ P, p^2) + k :=
+  tuple_cover_product hp h
+theorem check9 (hb : threshold B) :
+    ∃ K : ℕ, ∀ k : ℕ, K ≤ k → ∀ P : Finset ℕ, good P → ∀ r, ¬covers k P r :=
+  no_large_arity_of_threshold hb
+end IndependentSupportCheck
+
+end Checks.Support
+
+namespace Checks.Third
+
+open Erdos11
+open Filter
+
+theorem check1 (H : erdos_11) :
+    ∀ᶠ n : ℕ in atTop, Odd n → ∃ k a b l : ℕ, 0 < k ∧ Squarefree k ∧
+    1 ≤ a ∧ a < b ∧ b ≤ 57 ∧ l ≠ a ∧ l ≠ b ∧ n = k + 2^a + 2^b + 2^l := by
+  refine (eventually_three H).mono ?_
+  intro n hn ho
+  obtain ⟨k,a,b,l,hk,ha,hab,hb,hla,hlb,he⟩ := hn ho
+  exact ⟨k,a,b,l, Nat.pos_of_ne_zero hk.ne_zero,hk,ha,hab,hb,hla,hlb,he⟩
+
+theorem check2 (n : ℕ) (hn : Odd n) (B : ℕ) (hB : B + 2^57 + 2 ≤ n)
+    (H : ∀ m : ℕ, Odd m → B ≤ m → m < n → n ≤ m + 2^57 + 2 →
+        ∃ k l : ℕ, Squarefree k ∧ 1 ≤ l ∧ m = k + 2^l) :
+    ∃ k a b l : ℕ, 0 < k ∧ Squarefree k ∧ 1 ≤ a ∧ a < b ∧ b ≤ 57 ∧
+    1 ≤ l ∧ l ≠ a ∧ l ≠ b ∧ n = k + 2^a + 2^b + 2^l := by
+  obtain ⟨k,a,b,l,hk,_,ha,hab,hb,hl,hla,hlb,he⟩ :=
+    three_transfer (d:=1) (by decide) hn hB H
+  exact ⟨k,a,b,l,Nat.pos_of_ne_zero hk.ne_zero,hk,ha,hab,hb,hl,hla,hlb,he⟩
+
+end Checks.Third
+
+namespace Checks.Transfer
+
+open Erdos11
+
+theorem check1 : ShortRange 50 ↔ HercherBound := Iff.rfl
+theorem check2 (h : HercherBound) (n : ℕ) (hn : Odd n) (lo : 7 ≤ n) (hi : n < 2^51) :
+    ∃ k b : ℕ, Squarefree k ∧ 1 ≤ b ∧ b ≤ 13 ∧ b < (n-2).log2 ∧ (n-2).log2 ≤ 50 ∧
+    n = k + 2^(n-2).log2 + 2^b :=
+  distinct_of_short (T := 50) h hn lo hi
+
+theorem check3 (h : ∀ m, Odd m → 1 < m → Erdos11.One m) (n : ℕ) (ho : Odd n) (hl : 7 ≤ n) :
+    ∃ k a b : ℕ, Squarefree k ∧ b < a ∧ n = k + 2^a + 2^b := by
+  obtain ⟨k,a,b,hk,_,hba,_,he⟩ := distinct_transfer (T:=n.log2) (d:=0) (by decide)
+    (fun m hm ht _ => by
+      obtain ⟨k,b,hk,he⟩ := h m hm ht
+      exact ⟨k,b,hk,Nat.zero_le _,he⟩) ho hl Nat.lt_log2_self
+  exact ⟨k,a,b,hk,hba,he⟩
+
+theorem check4 (h : HercherBound) (n : ℕ) (hn : Odd n) (hl : 2^50+3 ≤ n+2^14) (hi : n < 2^86) :
+    ∃ (k : ℕ) (S : Finset ℕ), Squarefree k ∧ S.card = 37 ∧
+      (∀ j ∈ S, 1 ≤ j ∧ j < 86) ∧ (S.filter (fun i => i ≤ 13)).card = 1 ∧
+      n = k + ∑ i ∈ S, 2^i := prescribed_distinct (T:=50) (r:=36) h (by decide) hn hl hi
+
+end Checks.Transfer
+
+namespace Checks.Walk
+
+open Erdos11 Finset
+
+theorem check1 {I : Type*} [Fintype I] [DecidableEq I]
+    (p : ℕ) [Fact p.Prime] (v : I → ZMod (p^2))
+    (c : I × I → ZMod (p^2)) (hc : ∀ i j, c (i,j) = v i + v j)
+    (B : ℝ) (hb : 0 ≤ B)
+    (hB : ∀ i, i ≠ 0 → ‖cyclicSum (multiplicityOf c) i‖ ≤ B) :
+    (↑(p^2 : ℕ) : ℝ) * (Fintype.card (I × I) : ℝ)^6 ≤
+      (Fintype.card I : ℝ)^4 *
+      ((∑ z, multiplicityOf (walkOutput Prod.fst (Equiv.prodComm I I) id) z ^ 2) *
+        (Fintype.card (I × I) * (Fintype.card ((I × I) × I) : ℝ)^2 +
+          B * (↑(p^2 : ℕ) * Fintype.card ((I × I) × I)))) := by
+  exact edge_collision_bound Prod.fst (Equiv.prodComm I I) (fun _ ↦ rfl)
+    id v c (fun i ↦ hc i.1 i.2) B hb hB
+
+theorem check2 (N : ℕ) [NeZero N] (x : ZMod N) :
+    multiplicityOf (fun _ : Bool ↦ x) x = 2 := by
+  simp [multiplicityOf]
+
+theorem check3 {E V : Type} [Fintype E] [Fintype V] [DecidableEq V]
+    (src : E → V) (flip : E ≃ E) :
+    (Fintype.card E : ℝ) ^ 3 ≤ (Fintype.card V : ℝ) ^ 2 *
+       Fintype.card (ThreeWalk src flip) := by
+  rw [three_walk_count]
+  exact three_edge_degree_lower src flip
+
+end Checks.Walk
+
+namespace Checks.WalkIndices
+
+open Erdos11 Finset
+namespace FiniteKeys
+set_option maxHeartbeats 2000000
+set_option maxRecDepth 10000
+abbrev Edge := Bool × Bool
+def opposite : Edge ≃ Edge where
+  toFun e := (!e.1, e.2)
+  invFun e := (!e.1, e.2)
+  left_inv := by rintro ⟨b,k⟩; cases b <;> rfl
+  right_inv := by rintro ⟨b,k⟩; cases b <;> rfl
+
+def countQ {W K : Type} [Fintype W] [Fintype K] [DecidableEq K] (k : W → K) : ℕ :=
+  ∑ z, (#{w | k w = z}) ^ 2
+
+theorem countQ_is_moment {W K : Type} [Fintype W] [Fintype K] [DecidableEq K] (k : W → K) :
+    (countQ k : ℝ) = ∑ z, multiplicityOf k z ^ 2 := by
+  simp only [countQ, multiplicityOf, Nat.cast_sum, Nat.cast_pow]
+
+abbrev Vertex := Unit ⊕ Unit
+def part (e : Edge) : Vertex := if e.1 then .inr () else .inl ()
+def label (e : Edge) : Bool := e.2
+def same (_ : Edge) : Bool := false
+
+theorem two_parts :
+    Fintype.card (ThreeWalk part opposite) = 16 ∧
+    countQ (walkOutput part opposite label) = 32 ∧
+    countQ (walkOutput part opposite same) = 128 := by
+  decide +kernel
+
+theorem two_parts_moment :
+    (∑ z, multiplicityOf (walkOutput part opposite label) z ^ 2) = 32 ∧
+    (∑ z, multiplicityOf (walkOutput part opposite same) z ^ 2) = 128 := by
+  rw [← countQ_is_moment, ← countQ_is_moment, two_parts.2.1, two_parts.2.2]
+  norm_num
+
+theorem two_parts_bound :
+    (1 : ℝ) * (Fintype.card Edge : ℝ) ^ 6 ≤
+      (Fintype.card Vertex : ℝ) ^ 4 *
+      ((∑ z, multiplicityOf (walkOutput part opposite label) z ^ 2) *
+        (Fintype.card Bool * (Fintype.card (Bool × Vertex) : ℝ)^2 +
+          0 * (1 * Fintype.card (Bool × Vertex)))) := by
+  simpa only [Nat.cast_one] using
+    edge_collision_bound part opposite (fun e ↦ opposite.symm_apply_apply e) label
+      (fun _ ↦ (0 : ZMod 1)) (fun _ ↦ 0) (by simp) 0 le_rfl
+      (fun i h ↦ False.elim (h (Subsingleton.elim i _)))
+
+theorem raw_cap_required :
+    (9 : ℕ) * 16 ^ 2 ≤ 32 * (2 * 4 ^ 2 + 2 * (9 * 4)) ∧
+    (9 : ℕ) * 16 ^ 2 > 32 * (2 * 4 ^ 2 + 1 * (9 * 4)) ∧
+    (9 : ℕ) * 4 ^ 6 > 2 ^ 4 * (32 * (2 * 4 ^ 2 + 1 * (9 * 4))) := by
+  decide
+
+abbrev Star := Unit ⊕ Bool
+def star (e : Edge) : Star := if e.1 then .inr e.2 else .inl ()
+def starLab (e : Edge) : Bool := e.1 && e.2
+def along (w : ThreeWalk star opposite) : (Bool × Star) × Bool :=
+  ((starLab (opposite w.2.1), star (opposite w.2.2)), starLab w.1)
+
+theorem star_counts :
+    Fintype.card (ThreeWalk star opposite) = 8 ∧
+    countQ (walkOutput star opposite starLab) = 20 ∧ countQ along = 12 := by
+  decide +kernel
+
+end FiniteKeys
+
+end Checks.WalkIndices
+
+namespace Checks.Weight
+
+open Finset Erdos11
+open scoped Classical
+set_option autoImplicit false
+namespace WeightAudit
+
+abbrev good (P : Finset ℕ) := ∀ p ∈ P, Nat.Prime p ∧ Odd p
+abbrev w (p : ℕ) := Nat.Prime p ∧ Odd p ∧ (2^(p-1)) % (p^2) = 1 % (p^2)
+noncomputable abbrev d (p : ℕ) := orderOf (2 : ZMod (p ^ 2))
+noncomputable abbrev L (P : Finset ℕ) := P.lcm d
+abbrev cov (P : Finset ℕ) (c : ℕ → ℕ) := ∀ j : ℕ, ∃ p ∈ P, j % d p = c p % d p
+abbrev scov (P : Finset ℕ) (r : ℕ → ℕ) := ∀ j : ℕ, ∃ p ∈ P, 2^j % (p^2) = r p % (p^2)
+abbrev two (P : Finset ℕ) (r : ℕ → ℕ) :=
+    ∀ i j : ℕ, ∃ p ∈ P, (2^i+2^j) % (p^2) = r p % (p^2)
+noncomputable abbrev ww (P : Finset ℕ) := P.filter w
+noncomputable abbrev mass (P : Finset ℕ) := ∑ p ∈ ww P, (1 : ℚ) / d p
+noncomputable abbrev missedRaw (P : Finset ℕ) (c : ℕ → ℕ) :=
+    range (L P) \ P.biUnion (fun p => (range (L P)).filter (fun j => j % d p = c p % d p))
+
+theorem sliceTest (P : Finset ℕ) (c : ℕ → ℕ) (q k m : ℕ)
+    (hp : good P) (hc : cov P c) (hmin : ∀ S ⊂ P, ¬ cov S c)
+    (hq : Nat.Prime q) (hne : (P.filter fun p => k < (d p).factorization q).Nonempty) :
+    q^(m-k) ≤ ∑ p ∈ P.filter (fun p => k < (d p).factorization q), q^(m-(d p).factorization q) :=
+  weighted_saturation (q:=q) (k:=k) hp ⟨hc,hmin⟩ hq hne m
+
+theorem clusterTest (P : Finset ℕ) (c : ℕ → ℕ) (hp : good P) (hc : cov P c) :
+    ∃ q : ℕ, q.Prime ∧ ∃ S ⊆ P, max 2 (q-1) ≤ S.card ∧ ∀ p ∈ S,
+      w p ∧ (q.Prime ∧ q ∣ d p ∧ ∀ r : ℕ, r.Prime → r ∣ d p → r ≤ q) ∧ q < p ∧ q ∣ p - 1 :=
+  cover_wieferich_cluster hp hc
+
+theorem periodTest (P : Finset ℕ) (b : ℕ → ℕ) (hp : good P)
+    (hpos : ∀ p ∈ P, 0 < b p) (hmod : ∀ p ∈ P, (2^(b p)) % p = 1 % p) :
+    (∑ p ∈ P, (1 : ℚ)/((p : ℚ) * b p)) < 333/1000 :=
+  prime_period_weight_lt P b hp hpos hmod
+
+theorem massEq (P : Finset ℕ) : mass P = wieferichMass P := by
+  unfold mass wieferichMass
+  apply sum_congr
+  · ext p
+    unfold ww
+    rw [mem_filter,mem_filter]
+    rfl
+  · intros
+    rfl
+
+theorem missedEq (P : Finset ℕ) (c : ℕ → ℕ) : missedRaw P c = missed P c := by
+  ext i
+  simp only [missedRaw,missed,hitClass,mem_sdiff,mem_biUnion,mem_filter,mem_range]
+  rfl
+
+theorem gapTest (P : Finset ℕ) (hp : good P) (c : ℕ → ℕ) :
+    (667:ℚ)/1000 - mass P < ((missedRaw P c).card : ℚ) / L P := by
+  rw [massEq,missedEq]
+  exact gap_lower hp c
+
+theorem boundTest (p : ℕ) (hp : p.Prime) (ho : Odd p) (h : (2^(p-1))%(p^2)=1%(p^2)) :
+    364 ≤ d p :=
+  wieferich_order_lower ⟨hp,ho,h⟩
+
+theorem directBound (p i : ℕ) (hp : w p) (hi : 0 < i) (h : (2^i)%(p^2)=1%(p^2)) :
+    364 ≤ i := by
+  have hd : d p ∣ i := by
+    apply orderOf_dvd_of_pow_eq_one
+    have he : 2^i ≡ 1 [MOD p^2] := h
+    rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one] at he
+    exact he
+  exact (wieferich_order_lower hp).trans_le (Nat.le_of_dvd hi hd)
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 2000000 in
+theorem exactEndpoint : w 1093 ∧ d 1093 = 364 ∧ w 3511 ∧ d 3511 = 1755 := by
+  refine ⟨?_, known_square_orders.1, ?_, known_square_orders.2⟩
+  all_goals
+    unfold w
+    rw [Nat.odd_iff]
+    decide +kernel
+
+theorem emptyPeriod : L ∅ = 1 := by simp [L]
+
+theorem emptyGap (c : ℕ → ℕ) : gap ∅ c = 1 := by
+  simp [gap,missed,coverPeriod]
+
+theorem squaresMass (P : Finset ℕ) (r : ℕ → ℕ) (hp : good P) (hc : scov P r) :
+    (667:ℚ)/1000 < mass P := by
+  obtain ⟨c,hc'⟩ := (square_cover_iff_exponent_cover hp).mp ⟨r,hc⟩
+  rw [massEq]
+  exact mass_needed_for_cover hp hc'
+
+theorem twoMass (P : Finset ℕ) (r : ℕ → ℕ) (hp : good P) (hc : two P r) :
+    (667:ℚ)/1000 < mass P := by
+  have hs : SquareCover (fun ij : ℕ × ℕ => 2^ij.1+2^ij.2) P r := fun ij => hc ij.1 ij.2
+  obtain ⟨c,hc'⟩ := exponent_cover_of_two_cover hp hs
+  rw [massEq]
+  exact mass_needed_for_cover hp hc'
+
+theorem countTest (P : Finset ℕ) (hm : (667:ℚ)/1000 < mass P) :
+    243 ≤ ((ww P).erase 3511).card ∧ 242 ≤ (((ww P).erase 3511).erase 1093).card := by
+  let S := (ww P).erase 3511
+  let f := fun p => (1:ℚ)/d p
+  have hsubset : ww P ⊆ insert 3511 S := by
+    intro p h
+    by_cases he : p = 3511
+    · simp [he]
+    · exact mem_insert_of_mem (mem_erase.mpr ⟨he,h⟩)
+  have ub : mass P ≤ 1/1755 + (S.card : ℚ) * (1/364) := by
+    calc
+      _ ≤ ∑ p ∈ insert 3511 S, f p :=
+        sum_le_sum_of_subset_of_nonneg hsubset (by intros; unfold f; positivity)
+      _ = f 3511 + ∑ p ∈ S, f p := sum_insert (notMem_erase _ _)
+      _ ≤ 1/1755 + ∑ _p ∈ S, (1:ℚ)/364 := by
+        apply add_le_add
+        · dsimp only [f, d]
+          rw [show orderOf (2 : ZMod (3511^2)) = 1755 from known_square_orders.2]
+          norm_num
+        · refine sum_le_sum fun p h => ?_
+          have hw : w p := (mem_filter.mp (mem_of_mem_erase h)).2
+          have hh : 364 ≤ d p := wieferich_order_lower hw
+          apply one_div_le_one_div_of_le (by norm_num)
+          exact_mod_cast hh
+      _ = _ := by rw [sum_const,nsmul_eq_mul]
+  have hs : 242 < (S.card : ℚ) := by linarith
+  have hs' : 242 < S.card := by exact_mod_cast hs
+  exact ⟨hs', Nat.le_trans (show 242 ≤ S.card-1 by omega) pred_card_le_card_erase⟩
+end WeightAudit
+
+open Finset Erdos11
+open scoped Classical
+set_option autoImplicit false
+namespace DirectAudit
+
+abbrev Good (P : Finset ℕ) := ∀ p ∈ P, Nat.Prime p ∧ Odd p
+abbrev W (p : ℕ) := Nat.Prime p ∧ Odd p ∧ 2^(p-1) % p^2 = 1 % p^2
+abbrev Covered (P : Finset ℕ) (c : ℕ → ℕ) :=
+  ∀ j : ℕ, ∃ p ∈ P, j % orderOf (2 : ZMod (p^2)) = c p % orderOf (2 : ZMod (p^2))
+abbrev Twocov (P : Finset ℕ) (r : ℕ → ℕ) :=
+  ∀ i j : ℕ, ∃ p ∈ P, (2^i+2^j) % p^2 = r p % p^2
+
+theorem newPrimes (p : ℕ) (hp : W p) (h1 : p ≠ 1093) (h2 : p ≠ 3511) : 100000 < p :=
+  wieferich_gt hp h1 h2
+
+theorem count (P : Finset ℕ) (c : ℕ → ℕ) (hp : Good P) (hc : Covered P c) :
+    ∃ S ⊆ P, 243 ≤ S.card ∧ ∀ p ∈ S, W p :=
+  cover_many_wieferich hp hc
+
+theorem largeCount (P : Finset ℕ) (c : ℕ → ℕ) (hp : Good P) (hc : Covered P c) :
+    ∃ S ⊆ P, 242 ≤ S.card ∧ ∀ p ∈ S, W p ∧ 100000 < p :=
+  cover_further_wieferich hp hc
+
+theorem twoLargeCount (P : Finset ℕ) (r : ℕ → ℕ) (hp : Good P) (hc : Twocov P r) :
+    ∃ S ⊆ P, 242 ≤ S.card ∧ ∀ p ∈ S, W p ∧ 100000 < p :=
+  two_power_cover_further (r:=r) hp (fun ij => hc ij.1 ij.2)
+
+theorem twoCount (P : Finset ℕ) (r : ℕ → ℕ) (hp : Good P) (hc : Twocov P r) :
+    ∃ S ⊆ P, 243 ≤ S.card ∧ ∀ p ∈ S, W p := by
+  obtain ⟨c,h⟩ := exponent_cover_of_two_cover (r:=r) hp (fun ij => hc ij.1 ij.2)
+  exact cover_many_wieferich hp h
+
+theorem oneStep (a d : ℕ) (hd : 0 < d) (ha : Odd a)
+    (hf : ∀ t : ℕ, ¬ ∃ k j : ℕ, Squarefree k ∧ a + d*t = k + 2^j) :
+    (10 : ℕ)^2420 < d :=
+  one_step_gt hd ha hf
+
+theorem twoStep (a d : ℕ) (hd : 0 < d) (ha : Odd a)
+    (hf : ∀ t : ℕ, ¬ ∃ k i j : ℕ, Squarefree k ∧ a + d*t = k + 2^i + 2^j) :
+    (10 : ℕ)^2420 < d :=
+  two_step_gt hd ha hf
+
+theorem stepFactors (a d : ℕ) (hd : 0 < d) (ha : Odd a)
+    (hf : ∀ t i k : ℕ, Squarefree k → a + d*t ≠ k + 2^(i+1)) :
+    ∃ S : Finset ℕ, 242 ≤ S.card ∧ ∀ p ∈ S, W p ∧ p > 100000 ∧ p^2 ∣ d := by
+  let f : ℕ → ℕ := fun j => 2^(j+1)
+  have hbad : ∀ t : ℕ, Avoids f (a + d*t) := hf
+  have hmatch := (avoids_progression_iff f a hd).mp hbad
+  let P := d.primeFactors.filter (fun p => p ≠ 2 ∧ p^2 ∣ d)
+  have hp : OddPrimes P := by
+    intro p h
+    obtain ⟨h',hne,_⟩ := mem_filter.mp h
+    have hp := Nat.prime_of_mem_primeFactors h'
+    exact ⟨hp,hp.odd_of_ne_two hne⟩
+  let r := fun p => a * ((p^2+1)/2)
+  have hcov : SquareCover (fun j : ℕ => 2^j) P r := by
+    intro j
+    obtain ⟨p,hp',hd',he⟩ := hmatch j
+    have hne : p ≠ 2 := by
+      rintro rfl
+      have ha' := Nat.odd_iff.mp ha
+      have he' : 2^(j+1) % 4 = a % 4 := he
+      rw [pow_succ] at he'
+      omega
+    have hodd : Odd (p^2) := (hp'.odd_of_ne_two hne).pow
+    have hdouble : 2 * ((p^2+1)/2) = 1 + p^2 := by
+      have := Nat.odd_iff.mp hodd
+      omega
+    have hm : p ∈ P := mem_filter.mpr ⟨Nat.mem_primeFactors.mpr
+      ⟨hp', (dvd_pow_self p (by decide : 2 ≠ 0)).trans hd', hd.ne'⟩, hne, hd'⟩
+    refine ⟨p,hm,?_⟩
+    have hh := he.mul_right ((p^2+1)/2)
+    unfold f at hh
+    rw [pow_succ (2:ℕ) j, mul_assoc, hdouble] at hh
+    have hcon : (1:ℕ) ≡ 1+p^2 [MOD p^2] := Nat.modEq_add_modulus_iff.mpr (Nat.ModEq.refl _)
+    simpa only [mul_one] using (hcon.mul_left (2^j)).trans hh
+  obtain ⟨c,hc⟩ := (square_cover_iff_exponent_cover hp).mp ⟨r,hcov⟩
+  obtain ⟨S,hs,hnum,ht⟩ := cover_further_wieferich hp hc
+  exact ⟨S,hnum,fun p h => ⟨(ht p h).1,(ht p h).2,(mem_filter.mp (hs h)).2.2⟩⟩
+end DirectAudit
+
+open Finset Erdos11
+open scoped Classical
+set_option autoImplicit false
+
+namespace ScopeAudit
+
+theorem combined (P : Finset ℕ) (h : (667:ℚ)/1000 < WeightAudit.mass P) :
+    ∃ T ⊆ P, 243 ≤ T.card ∧
+      (∀ p ∈ T, WeightAudit.w p ∧ p ≠ 3511) ∧
+      ∃ S ⊆ T, 242 ≤ S.card ∧ ∀ p ∈ S, WeightAudit.w p ∧ p > 100000 := by
+  obtain ⟨hcount,hmore⟩ := WeightAudit.countTest P h
+  let T := (WeightAudit.ww P).erase 3511
+  have sub : T ⊆ P := fun _ hm => (mem_filter.mp (mem_of_mem_erase hm)).1
+  have wt (p : ℕ) (h : p ∈ T) : WeightAudit.w p ∧ p ≠ 3511 :=
+    ⟨(mem_filter.mp (mem_of_mem_erase h)).2,(mem_erase.mp h).1⟩
+  refine ⟨T,sub,hcount,wt,T.erase 1093,erase_subset _ _,hmore,?_⟩
+  intro p h
+  obtain ⟨h1,h'⟩ := mem_erase.mp h
+  obtain ⟨hw,h2⟩ := wt p h'
+  exact ⟨hw,wieferich_gt hw h1 h2⟩
+
+theorem activeTwos (P : Finset ℕ) (r : ℕ → ℕ) (hp : DirectAudit.Good P)
+    (hcov : DirectAudit.Twocov P r) :
+    ∃ S ⊆ P, 242 ≤ S.card ∧ ∀ p ∈ S, DirectAudit.W p ∧ p > 100000 ∧
+      ∃ i j : ℕ, (2^i+2^j) % p^2 = r p % p^2 := by
+  let A := P.filter fun p => ∃ i j : ℕ, (2^i+2^j) % p^2 = r p % p^2
+  have hA : A ⊆ P := filter_subset _ _
+  have hh : DirectAudit.Twocov A r := by
+    intro i j
+    obtain ⟨p,hm,h⟩ := hcov i j
+    exact ⟨p, mem_filter.mpr ⟨hm,i,j,h⟩, h⟩
+  obtain ⟨S,sub,hc,hg⟩ := DirectAudit.twoLargeCount A r (fun p h => hp p (hA h)) hh
+  exact ⟨S,sub.trans hA,hc,fun p h => ⟨(hg p h).1,(hg p h).2,(mem_filter.mp (sub h)).2⟩⟩
+
+theorem evenCounter :
+    ∃ r : ℕ → ℕ, SquareCover (fun i : ℕ => 2^i) {2,3,5} r := by
+  let r := fun p : ℕ => if p=2 then 0 else if p=3 then 1 else 2
+  refine ⟨r,?_⟩
+  rintro (_|_|i)
+  · exact ⟨3,by simp,by decide⟩
+  · exact ⟨5,by simp,by decide⟩
+  · refine ⟨2,by simp,?_⟩
+    change 2^(i+2) ≡ 0 [MOD (2:ℕ)^2]
+    exact Nat.modEq_zero_iff_dvd.mpr (pow_dvd_pow 2 (by omega))
+
+theorem repeatedReduction (a d : ℕ) (hd : 0 < d) (ha : Odd a)
+    (hf : ∀ t : ℕ, ¬ ∃ k i j : ℕ, Squarefree k ∧ a + d*t = k + 2^i + 2^j) :
+    ∃ S : Finset ℕ, 242 ≤ S.card ∧ ∀ p ∈ S, DirectAudit.W p ∧ p > 100000 ∧ p^2 ∣ d := by
+  apply DirectAudit.stepFactors a d hd ha
+  intro t i k hk he
+  exact hf t ⟨k,i,i,hk,by rw [he,pow_succ (2:ℕ) i,mul_two,add_assoc]⟩
+
+end ScopeAudit
+
+end Checks.Weight
+
+namespace Checks.WordCover
+
+open Finset Erdos11
+namespace IndependentWordCheck
+variable {k d p i H s : ℕ} {P S : Finset ℕ} {r : ℕ → ℕ}
+
+def powers (k s : ℕ) := ∃ j ≤ k, ∃ e : Fin j → ℕ, (∑ i, 2^(e i)) = s
+def oddPrimes (P : Finset ℕ) := ∀ q ∈ P, q.Prime ∧ Odd q
+def hits (k : ℕ) (P : Finset ℕ) (r : ℕ → ℕ) :=
+  ∀ e : Fin k → ℕ, ∃ p ∈ P, (∑ i, 2^(e i)) ≡ r p [MOD p^2]
+def extra (p : ℕ) := (p.Prime ∧ Odd p ∧ 2^(p-1) ≡ 1 [MOD p^2]) ∧ 100000 < p
+theorem check1 (hm : 0 < k) (hp : ∀ j ∈ S, k < j) :
+    (∑ j ∈ S, 1 / (j : ℚ)^2) ≤ 1 / (k : ℚ) := reciprocal_squares S k hm hp
+theorem check2 (h : s < 2^(2*k+1)) : powers k s ∨ powers k (2^(2*k+1)-1-s) :=
+  complementary_shifts k s h
+theorem check3 (hp : oddPrimes P) (h : hits (k+1) P r) (hi : i ≤ k) :
+    hits (i+1) P r := tuple_cover_mono hp h hi
+theorem check4 (hp : oddPrimes P) (h : hits (k+1) P r)
+    (hn : S.Nonempty) (hs : S ⊆ range H) (hw : ∀ i ∈ S, powers k i) :
+    (66368 : ℚ) * S.card < 100000 * ((moreW P).card : ℚ) + H :=
+  sparse_shift_count hp h hn hs hw
+theorem check5 (hp : oddPrimes P) (h : hits (k+1) P r) :
+    ∃ W ⊆ P, (∀ q ∈ W, extra q) ∧ 66366 * 4^k < 100000 * W.card :=
+  exponential_coverage_cost hp h
+theorem check6 : ∃ S : Finset ℕ, S ⊆ range (2^d) ∧ (∀ s ∈ S, powers k s) ∧
+    S.card = ∑ j ∈ range (k+1), d.choose j :=
+  sparse_block_count d k
+theorem check7 (hd : d ≤ 33) (hp : oddPrimes P) (h : hits (k+1) P r) :
+    ∃ W ⊆ P, (∀ q ∈ W, extra q) ∧
+      66368 * (∑ j ∈ range (k+1), d.choose j) < 100000 * W.card :=
+  binomial_coverage_cost hd hp h
+theorem check8 (hp : oddPrimes P) (h : hits 5 P r) :
+    ∃ W ⊆ P, (∀ q ∈ W, extra q) ∧ 31152 ≤ W.card := by
+  obtain ⟨W, hs, hm, hl⟩ := binomial_coverage_cost (k := 4) (d := 33) (by decide) hp h
+  have he : (∑ j ∈ range (4+1), (33:ℕ).choose j) = 46938 := by decide +kernel
+  rw [he] at hl
+  exact ⟨W, hs, hm, by omega⟩
+
+end IndependentWordCheck
+
+end Checks.WordCover
+
+namespace Checks.Zero
+
+namespace ZeroCheck
+
+open Erdos11
+
+abbrev P (N a b v : ℕ) := a < b ∧ 2^b < N ∧ (N-2^a)*(N-2^b) = v^2
+
+variable {N p m r a b c d v y h : ℕ}
+
+theorem check1 (hN : Odd N) (h₁ : P N a b v) (h₂ : P N c d y) (ho : Odd (a+b))
+    (hs : c+d = a+b+2*h)
+    (hr : ((2^h*v : ℕ) : ZMod N) = y ∨ ((2^h*v : ℕ) : ZMod N) = -(y : ZMod N)) :
+    (a = c ∧ b = d) ∨
+    (2 ≤ h ∧ N = 2^(2*h)+1 ∧ a=0 ∧ b=h+1 ∧ c=h+1 ∧ d=2*h) :=
+  normalized_odd_binary_pairs hN h₁ h₂ ho hs hr
+
+theorem check2 (hp : p.Prime) (ho : Odd p) (hm : 0 < m) (h₁ : P (p^m) a b v)
+    (h₂ : P (p^m) c d y) :
+    (a=c ∧ b=d) ∨ ∃ s, 2 ≤ s ∧ p^m=2^(2*s)+1 :=
+  prime_power_binary_pairs hp ho hm h₁ h₂
+
+theorem check3 (hp : p.Prime) (ho : Odd p) (hm : 0 < m) (hr : 2 ≤ r) (hn : p^m=2^(2*r)+1) :
+    (∃ x, P (p^m) a b x) ↔
+      (a=0 ∧ b=r+1) ∨ (a=0 ∧ b=2*r) ∨ (a=r+1 ∧ b=2*r) :=
+  prime_power_binary_family hp ho hm hr hn
+
+end ZeroCheck
+
+end Checks.Zero
+
+namespace Checks.BlockLift
+
+set_option autoImplicit false
+open Erdos11 Filter
+
+theorem check1 : Two 3 ∧ ¬powerGrid 3 1 0 := by
+  refine ⟨⟨1,0,0,squarefree_one,rfl⟩,?_⟩
+  rintro ⟨a,b,L,ha,_,hb,h⟩
+  obtain ⟨k,_,hk⟩ := h 0 (by decide) 0 (by decide)
+  simp only [zero_mul, add_zero] at hk
+  have h₁ : 2^1 ≤ 2^a := Nat.pow_le_pow_right (by decide) ha
+  have h₂ : 2^1 ≤ 2^b := Nat.pow_le_pow_right (by decide) (by omega)
+  omega
+
+theorem check2 (n B : ℕ) : powerRun n 0 B ∧ powerGrid n 0 B :=
+  ⟨⟨B+1,B+1,by omega,by omega,by simp⟩,⟨B+1,B+2,B+1,by omega,by omega,by simp,by simp⟩⟩
+
+theorem check3 (n K B : ℕ) (h : powerGrid n (K+1) B) :
+    ∃ k a b : ℕ, B < a ∧ a < b ∧ Squarefree k ∧ n = k + 2^a + 2^b := by
+  obtain ⟨a,b,L,ha,_,hb,he⟩ := h
+  obtain ⟨k,hk,eq⟩ := he 0 (by omega) 0 (by omega)
+  simp only [zero_mul, add_zero, ← add_assoc] at eq
+  exact ⟨k,a,b,ha,by omega,hk,eq⟩
+
+end Checks.BlockLift
+
+namespace Checks.BlockProgressions
+
+set_option autoImplicit false
+open Erdos11 Finset Filter
+
+theorem check1 {a d : ℕ} (ha : Odd a) (hd : 0 < d) (hs : Squarefree d) (K B : ℕ) :
+    (∃ᶠ t : ℕ in atTop, Odd (a+d*t) ∧ powerRun (a+d*t) K B) ∧
+    (∃ᶠ t : ℕ in atTop, Odd (a+d*t) ∧ powerGrid (a+d*t) K B) := by
+  have h (r : ℕ) (hr : 0 < r) : fewWieferichSquares d r := by
+    intro W hw hdiv
+    have hempty : W = ∅ := by
+      apply eq_empty_iff_forall_notMem.mpr
+      intro p ph
+      exact Nat.squarefree_iff_prime_squarefree.mp hs p (hw p ph).1
+        (by rw [← pow_two]; exact hdiv p ph)
+    rwa [hempty, card_empty]
+  exact ⟨frequent_run_of_few hd ha (h _ (by decide)) K B,
+    frequent_grid_of_few hd ha (h _ (by decide)) K B⟩
+
+theorem check2 (a K B N : ℕ) (ha : Odd a) :
+    ∃ t, N ≤ t ∧ Odd (a+10^4143*t) ∧ powerGrid (a+10^4143*t) K B :=
+  frequently_atTop.mp (frequent_grid_of_step
+    (pow_pos (by decide : 0 < (10 : ℕ)) 4143) ha le_rfl K B) N
+
+theorem check3 (a d N B : ℕ) (ha : Odd a) (hd : 0 < d) (hb : d ≤ 10^2423) :
+    ∃ t k i : ℕ, N ≤ t ∧ B < i ∧ Squarefree k ∧ a+d*t = k+2^i := by
+  obtain ⟨t,ht,_,b,L,hb',_,hh⟩ :=
+    frequently_atTop.mp (frequent_run_of_step hd ha hb 1 B) N
+  obtain ⟨k,hk,he⟩ := hh 0 (by decide)
+  exact ⟨t,k,b,ht,hb',hk,by simpa using he⟩
+
+end Checks.BlockProgressions

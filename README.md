@@ -1,25 +1,18 @@
 # Open-Math
 
-## Erdős 11 in Lean 4
+[Erdős 11](lean/Erdos11.lean) asks whether every sufficiently large odd integer is a sum of a squarefree integer and a power of two.
 
-**Open.** Does every sufficiently large odd integer equal a squarefree integer plus a power of two?
+[Checks](lean/Checks.lean) · [History](https://github.com/melanishrestha/Open-Math/commits/main/) · [Contribute](AGENTS.md)
 
-Lean 4.36.0 and Mathlib v4.36.0 are pinned in [lean/](lean/). The statement comes from [Formal Conjectures](https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/11.lean) under [Apache 2.0](lean/LICENSE-Apache-2.0).
+| Result | Lean verification | Result | Lean verification |
+| :--- | :---: | :--- | :---: |
+| [One-power cover bounds](lean/Covers.lean) | ✅ | [Two-power grids in progressions](lean/Pairs.lean) | ✅ |
+| [Squarefree shift patterns](lean/Patterns.lean) | ✅ | [First successful exponent 1024](lean/Certificates.lean) | ✅ |
+| [Prime-square witnesses](lean/Witnesses.lean) | ✅ | [Ordered local lemma](lean/Events.lean) | ✅ |
+| [Residue graph overlaps](lean/Grids.lean) | ✅ | [Fourier moment bounds](lean/Moments.lean) | ✅ |
 
-- [Open statement](lean/Erdos11.lean) · [Finite covers](lean/Cover.lean) · [Order bounds](lean/OrderCount.lean) · [Certificates](lean/Certificate.lean)
-- [Prime-square witnesses](lean/Kernel.lean) · [Natural density](lean/Natural.lean) · [Simultaneous blocks](lean/JointLate.lean)
-- [Binary covers](lean/WordCover.lean) · [Entropy](lean/Entropy.lean) · [Deletions](lean/Deletion.lean)
-- [Pair moments](lean/PairMoment.lean) · [Three-edge walks](lean/ThreeWalk.lean) · [Even moments](lean/Restriction.lean) · [Common neighbours](lean/Common.lean)
-
-## Check the proofs
-
-With Elan, Git, Bash and Python 3.11 or later, run the following from the repository root.
+The checks cover the linked theorems. Both eventual representation conjectures remain unproved. `HercherBound` is an explicit hypothesis.
 
 ```sh
-python3 -m unittest discover -s scripts
-scripts/verify_lean.sh
+cd lean && lake test
 ```
-
-The verifier builds the pinned project, rechecks each module with warnings as errors, replays it with `leanchecker`, audits transitive axiom dependencies and runs the [independent probes](tests/). The allowed axioms are `propext`, `Classical.choice`, `Quot.sound`.
-
-The open question is a definition. Results taking `HercherBound` as an input are conditional. No code here proves the full one-power or two-power conjecture.
