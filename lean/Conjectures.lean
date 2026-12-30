@@ -1,5 +1,6 @@
 module
 
+public import BinaryDensity
 public import BoundedCovers
 public import Certificates
 public import CoverPeriods
@@ -9,6 +10,7 @@ public import Erdos11
 public import Events
 public import ExponentSieve
 public import FailureDensity
+public import FermatSteps
 public import Grids
 public import GrowingCaps
 public import LiftSlope
@@ -21,6 +23,8 @@ public import Pairs
 public import Patterns
 public import PeriodGrids
 public import PowerSquares
+public import PrimeAggregate
+public import PrimeBands
 public import PrimeElimination
 public import PrimeFactors
 public import PrimeIncidence

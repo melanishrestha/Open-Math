@@ -1,5 +1,6 @@
 module
 
+import BinaryDensity
 import BoundedCovers
 import Certificates
 import CoverPeriods
@@ -9,6 +10,7 @@ import Erdos11
 import Events
 import ExponentSieve
 import FailureDensity
+import FermatSteps
 import Grids
 import GrowingCaps
 import LiftSlope
@@ -26,6 +28,8 @@ import Pairs
 import Patterns
 import PeriodGrids
 import PowerSquares
+import PrimeAggregate
+import PrimeBands
 import PrimeIncidence
 import PrimeRows
 import ShortWindows
@@ -5374,3 +5378,38 @@ theorem dyadic {a d j : ℕ} (ha : Odd a) (hd : 0 < d) (h : d ∣ 2^(2^j)-1)
   simpa using h
 
 end Checks.Covering
+
+namespace Checks.PeriodDescent
+
+open Erdos11 Finset Filter
+
+theorem endpoints : AllClasses 1 ∧
+    (AllClasses 15 ↔ AllClasses 225) := by
+  constructor
+  · exact (fermat_classes 0).mpr (by simp [fermatMass])
+  exact (allClasses_power (d := 225) (m := 4) (e := 2) (by decide) (by decide) (by decide)).symm
+
+theorem joint {a d J : ℕ} (ha : Odd a) (hd : 0 < d) (hJ : J ≤ 10000)
+    (hw : ∀ p : ℕ, Wieferich p → p^2 ∣ d → p ∣ 2^(2^J)-1)
+    (K B : ℕ) : ∃ c : ℕ, 0 < c ∧ ∀ᶠ N : ℕ in atTop,
+      N ≤ c * countBelow (fun i => jointBinaryRuns (a+2*d*i) K B) N := by
+  have h4 : ¬4 ∣ a := fun h => (Nat.not_even_iff_odd.mpr ha)
+    (even_iff_two_dvd.mpr ((by decide : 2 ∣ 4).trans h))
+  obtain ⟨i,_,hi⟩ := fermat_classes_of_dvd hJ hd hw a ha
+  exact (joint_binary_density_iff hd h4).mp ⟨i,hi⟩ K B
+
+theorem at_one : ¬One 1 ∧ One 2 ∧ reflectedPower 1 := by
+  refine ⟨?_,⟨1,0,squarefree_one,rfl⟩,⟨1,by decide,squarefree_one⟩⟩
+  rintro ⟨k,j,hk,he⟩
+  have := Nat.two_pow_pos j
+  have := hk.ne_zero
+  omega
+
+open Erdos11.PrimeRows in
+theorem rows :
+    (4,7) ∈ indexedRows {3,5} (fun _ => {0,4}) ∧
+    (4,8) ∉ indexedRows {3,5} (fun _ => {0,4}) ∧
+    gapResidue 8 (5,2) = 5 := by
+  decide +kernel
+
+end Checks.PeriodDescent
